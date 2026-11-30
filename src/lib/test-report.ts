@@ -26,11 +26,11 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "IA: geração de 3 variações a partir de produto cadastrado", status: "aprovado" },
     { name: "Celular: 15 telas sem rolagem lateral e menu lateral funcional", status: "aprovado" },
     { name: "Testes automáticos de regras (desconto, CSV, fila, rodízio, limite diário, uploads, relatórios)", status: "aprovado" },
-    { name: "Importação por link do Mercado Livre", status: "não executado" },
+    { name: "Importação do Mercado Livre: 2 links reais com IA, foto, preços e salvamento", status: "aprovado" },
+    { name: "Importação do Mercado Livre: leitura alternativa e bloqueio de verificação de segurança", status: "aprovado" },
     { name: "Isolamento de dados: proteção por usuário ativa em todas as 17 tabelas", status: "aprovado" },
   ],
   pending: [
-    "Importação por link do Mercado Livre: serviço de leitura de páginas (Firecrawl) conectado; teste com link real pendente.",
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
     "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança.",
     "Relatórios oficiais do Mercado Livre exigem integração autorizada futura.",

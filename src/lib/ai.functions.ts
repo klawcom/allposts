@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
-import { scrapeMercadoLivre } from "./ml-import.server";
+import { cleanImportedDescription, scrapeMercadoLivre } from "./ml-import.server";
 
 const variationSchema = {
   type: "object", additionalProperties: false, required: ["variations"],
@@ -91,8 +91,8 @@ export const importFromMercadoLivre = createServerFn({ method: "POST" })
       original_price: { type: ["number", "null"] }, promo_price: { type: ["number", "null"] }, suggested_niche: { type: "string" } } };
     const out = await aiJson<Omit<ImportedProduct, "images" | "product_url">>("ml_product", schema,
       `A partir do conteúdo desta página de produto do Mercado Livre, extraia e melhore os dados para divulgação:
-- name: nome claro e curto do produto (sem códigos).
-- description: descrição atrativa em 2 a 4 frases, usando apenas fatos da página.
+- name: nome claro e curto do produto, sem códigos e sem preço.
+- description: descrição atrativa em 2 a 4 frases, usando apenas fatos da página. Não inclua links nem a expressão "link de afiliado"; o link já será salvo em um campo próprio.
 - features: lista de características e benefícios reais encontrados na página.
 - category: categoria do produto.
 - original_price e promo_price: valores em reais SOMENTE se aparecerem claramente na página; caso contrário null. Se houver só um preço, use promo_price.
@@ -104,8 +104,9 @@ Descrição da página: ${page.description ?? "—"}
 Preço detectado: ${page.price ?? "—"}
 Conteúdo:
 ${page.text}`);
-    await context.supabase.from("ai_generations").insert({ user_id: context.userId, kind: "importacao_ml", prompt: data.url, output: out, model: AI_MODEL });
-    return { ...out, images: page.images, product_url: page.url } satisfies ImportedProduct;
+    const cleaned = { ...out, description: cleanImportedDescription(out.description) };
+    await context.supabase.from("ai_generations").insert({ user_id: context.userId, kind: "importacao_ml", prompt: data.url, output: cleaned, model: AI_MODEL });
+    return { ...cleaned, images: page.images, product_url: page.url } satisfies ImportedProduct;
   });
 
 export const aiHealth = createServerFn({ method: "GET" })

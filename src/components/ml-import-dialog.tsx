@@ -61,7 +61,7 @@ export function MlImportDialog({ onClose }: { onClose: () => void }) {
           <Input aria-label="Link do Mercado Livre" placeholder="https://mercadolivre.com/sec/..." value={link} onChange={(e) => setLink(e.target.value)} />
           <Button onClick={() => run.mutate()} disabled={!link.trim() || run.isPending}>{run.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Buscar</Button>
         </div>
-        {run.isPending && <p className="text-sm text-muted-foreground">Lendo a página e preparando o produto... isso pode levar até 30 segundos.</p>}
+        {run.isPending && <p className="text-sm text-muted-foreground">Lendo a página e preparando o produto... isso pode levar até 1 minuto.</p>}
         {draft && (
           <div className="grid gap-4 sm:grid-cols-2">
             {draft.images.length > 0 && (
