@@ -40,6 +40,8 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Multi-afiliados: detecção de lojas, limpeza de URL canônica, parser AliExpress/Shopee/TikTok/Temu e copy adaptada (testes automáticos)", status: "aprovado" },
     { name: "AliExpress: leitura e importação real validadas no app com Firecrawl ativo", status: "aprovado" },
     { name: "Login: redirecionamento automático após retorno OAuth em /# e /auth para /dashboard (testes automáticos)", status: "aprovado" },
+    { name: "Grupos: busca ampliada em múltiplas consultas e categorização de nichos com IA editável (testes automáticos)", status: "aprovado" },
+    { name: "Produtos: busca direta de itens em alta nos marketplaces (virais, mais vendidos, mais curtidos, ofertas) (testes automáticos)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",

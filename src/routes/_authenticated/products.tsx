@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy, Sparkles, ImagePlus } from "lucide-react";
+import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy, Sparkles, ImagePlus, TrendingUp } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { useNiches, useProducts, toNumber, toText, computeDiscount, errMsg } fro
 import { PRODUCT_STATUS, label } from "@/lib/constants";
 import { formatBRL, formatDate } from "@/lib/format";
 import { ProductImportDialog } from "@/components/product-import-dialog";
+import { MarketplaceDiscoveryDialog } from "@/components/marketplace-discovery-dialog";
 import { CreativeStudio } from "@/components/creative-studio";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 import { MARKETPLACE_LIST, detectProductMarketplace, getMarketplaceInfo } from "@/lib/marketplace";
@@ -39,6 +40,8 @@ function ProductsPage() {
   const [store, setStore] = useState("");
   const [editing, setEditing] = useState<Product | null | "new">(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [importInitialUrl, setImportInitialUrl] = useState("");
+  const [discoverOpen, setDiscoverOpen] = useState(false);
   const [creativeId, setCreativeId] = useState("");
   const imgUrl = useSignedUrls((products ?? []).map((p) => p.image_url));
 
@@ -66,7 +69,11 @@ function ProductsPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Produtos" description="Cadastre e organize ofertas de afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu)."
-        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Sparkles />Importar por link</Button><Button onClick={() => setEditing("new")}><Plus />Novo produto</Button></>} />
+        actions={<>
+          <Button variant="outline" onClick={() => setDiscoverOpen(true)}><TrendingUp />Produtos em alta</Button>
+          <Button variant="outline" onClick={() => { setImportInitialUrl(""); setImportOpen(true); }}><Sparkles />Importar por link</Button>
+          <Button onClick={() => setEditing("new")}><Plus />Novo produto</Button>
+        </>} />
       <Tabs defaultValue="cards">
         <TabsList><TabsTrigger value="cards">Produtos</TabsTrigger><TabsTrigger value="links">Links de afiliado</TabsTrigger></TabsList>
         <div className="my-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_170px_170px_150px]">
@@ -153,7 +160,26 @@ function ProductsPage() {
           </>
         )}
       </Tabs>
-      {importOpen && <ProductImportDialog onClose={() => setImportOpen(false)} />}
+      {discoverOpen && (
+        <MarketplaceDiscoveryDialog
+          onClose={() => setDiscoverOpen(false)}
+          onImportUrl={(url) => {
+            setDiscoverOpen(false);
+            setImportInitialUrl(url);
+            setImportOpen(true);
+          }}
+        />
+      )}
+      {importOpen && (
+        <ProductImportDialog
+          key={importInitialUrl || "manual"}
+          initialUrl={importInitialUrl}
+          onClose={() => {
+            setImportOpen(false);
+            setImportInitialUrl("");
+          }}
+        />
+      )}
       {creativeId && <Dialog open onOpenChange={(open) => !open && setCreativeId("")}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>Criativo para Facebook</DialogTitle></DialogHeader><CreativeStudio key={creativeId} fixedProductId={creativeId} /></DialogContent></Dialog>}
       {editing && <ProductDialog product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>

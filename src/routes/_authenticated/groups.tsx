@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ExternalLink, Pencil, Plus, Search, Trash2, Upload, Users, ShieldCheck, ShieldAlert } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Plus, Search, Sparkles, Trash2, Upload, Users, ShieldCheck, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,8 @@ import { useFbProfiles, useGroups, useNiches, toNumber, toText, errMsg } from "@
 import { GROUP_STATUS, label } from "@/lib/constants";
 import { parseCsv } from "@/lib/csv";
 import { GroupDiscoveryDialog } from "@/components/group-discovery-dialog";
+import { categorizeGroupNiches } from "@/lib/group-discovery.functions";
+import { suggestNicheByKeywords } from "@/lib/group-discovery";
 
 export const Route = createFileRoute("/_authenticated/groups")({
   head: () => ({ meta: [{ title: "Meus grupos — ALL POSTS" }, { name: "description", content: "Grupos do Facebook organizados por nicho." }] }),
@@ -34,6 +37,7 @@ function GroupsPage() {
   const { data: niches = [] } = useNiches();
   const { data: profiles = [] } = useFbProfiles();
   const qc = useQueryClient();
+  const categorizeFn = useServerFn(categorizeGroupNiches);
   const [q, setQ] = useState(""); const [niche, setNiche] = useState(""); const [profile, setProfile] = useState(""); const [status, setStatus] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<Group | null | "new">(null);
@@ -52,6 +56,42 @@ function GroupsPage() {
       return action;
     },
     onSuccess: (a) => { toast.success(a === "delete" ? "Grupos excluídos" : "Status atualizado"); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const bulkCategorize = useMutation({
+    mutationFn: async () => {
+      const targets = (groups ?? []).filter((g) => selected.includes(g.id));
+      if (!targets.length) throw new Error("Selecione ao menos um grupo.");
+      const { suggestions } = await categorizeFn({
+        data: {
+          groups: targets.map((g) => ({
+            key: g.id,
+            name: g.name,
+            description: g.description ?? undefined,
+          })),
+        },
+      });
+      let updated = 0;
+      for (const g of targets) {
+        const s = suggestions[g.id];
+        if (!s?.niche_id) continue;
+        const { error } = await supabase
+          .from("groups")
+          .update({ niche_id: s.niche_id, category: s.niche_name ?? g.category })
+          .eq("id", g.id);
+        if (error) throw error;
+        updated++;
+      }
+      return updated;
+    },
+    onSuccess: (count) => {
+      toast.success(
+        count > 0
+          ? `${count} grupo(s) categorizado(s) com IA. Você pode editar qualquer um individualmente.`
+          : "Nenhum nicho correspondente encontrado automaticamente.",
+      );
+      refresh();
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
   const toggle = useMutation({
@@ -80,6 +120,9 @@ function GroupsPage() {
           <span className="px-2">{selected.length} selecionado(s)</span>
           <Button size="sm" variant="outline" onClick={() => bulk.mutate("ativo")}>Ativar</Button>
           <Button size="sm" variant="outline" onClick={() => bulk.mutate("inativo")}>Desativar</Button>
+          <Button size="sm" variant="secondary" disabled={bulkCategorize.isPending} onClick={() => bulkCategorize.mutate()}>
+            {bulkCategorize.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Categorizar nicho (IA)
+          </Button>
           <ConfirmAction title={`Excluir ${selected.length} grupo(s)?`} onConfirm={() => bulk.mutate("delete")} trigger={<Button size="sm" variant="destructive">Excluir</Button>} />
         </div>
       )}
@@ -173,6 +216,17 @@ function GroupDialog({ group, onClose }: { group: Group | null; onClose: () => v
   );
 }
 
+type ImportRowDraft = {
+  key: string;
+  name: string;
+  url: string | null;
+  nicheId: string;
+  category: string | null;
+  memberCount: number | null;
+  description: string | null;
+  aiSuggested: boolean;
+};
+
 /** One Facebook group link (or ID) per line → rows named after the link slug. */
 function linesToRows(text: string) {
   return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -184,34 +238,191 @@ function linesToRows(text: string) {
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const categorizeFn = useServerFn(categorizeGroupNiches);
   const { data: niches = [] } = useNiches();
-  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const [rows, setRows] = useState<ImportRowDraft[]>([]);
+
+  const toDrafts = (rawRows: Record<string, string>[]): ImportRowDraft[] => {
+    const byName = new Map(niches.map((n) => [n.name.toLowerCase(), n.id]));
+    return rawRows
+      .map((r, idx) => {
+        const name = (r["nome"] || r["name"] || "").trim();
+        const url = (r["url"] || "").trim() || null;
+        const explicitNiche = (r["nicho"] || r["niche"] || "").trim();
+        const explicitId = byName.get(explicitNiche.toLowerCase()) ?? "";
+        const description = (r["descricao"] || r["descrição"] || "").trim() || null;
+        const localFallback = !explicitId ? suggestNicheByKeywords(`${name} ${description ?? ""}`, niches) : null;
+        return {
+          key: `${idx}-${url ?? name}`,
+          name,
+          url,
+          nicheId: explicitId || localFallback?.id || "",
+          category: (r["categoria"] || r["category"] || "").trim() || null,
+          memberCount: Number(r["membros"] || r["members"]) || null,
+          description,
+          aiSuggested: Boolean(!explicitId && localFallback),
+        };
+      })
+      .filter((r) => r.name);
+  };
+
+  const categorize = useMutation({
+    mutationFn: async (drafts: ImportRowDraft[]) => {
+      if (!drafts.length) return {};
+      const { suggestions } = await categorizeFn({
+        data: {
+          groups: drafts.slice(0, 100).map((r) => ({
+            key: r.key,
+            name: r.name,
+            description: r.description ?? undefined,
+          })),
+        },
+      });
+      return suggestions;
+    },
+    onSuccess: (suggestions) => {
+      setRows((prev) =>
+        prev.map((row) => {
+          const s = suggestions[row.key];
+          if (!s?.niche_id) return row;
+          return { ...row, nicheId: s.niche_id, aiSuggested: true };
+        }),
+      );
+      toast.success("Nichos sugeridos pela IA. Revise ou edite se precisar.");
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const handleLoadRows = (rawRows: Record<string, string>[]) => {
+    const drafts = toDrafts(rawRows);
+    setRows(drafts);
+    if (drafts.length > 0 && drafts.length <= 100) {
+      categorize.mutate(drafts);
+    }
+  };
+
   const imp = useMutation({
     mutationFn: async () => {
-      const byName = new Map(niches.map((n) => [n.name.toLowerCase(), n.id]));
-      const data = rows.map((r) => ({
-        name: r["nome"] || r["name"] || "", url: r["url"] || null, category: r["categoria"] || r["category"] || null,
-        niche_id: byName.get((r["nicho"] || r["niche"] || "").toLowerCase()) ?? null,
-        member_count: Number(r["membros"] || r["members"]) || null, description: r["descricao"] || r["descrição"] || null,
-      })).filter((r) => r.name);
+      const nicheMap = new Map(niches.map((n) => [n.id, n.name]));
+      const data = rows
+        .filter((r) => r.name.trim())
+        .map((r) => ({
+          name: r.name.trim(),
+          url: r.url,
+          category: r.category ?? (r.nicheId ? nicheMap.get(r.nicheId) ?? null : null),
+          niche_id: r.nicheId || null,
+          member_count: r.memberCount,
+          description: r.description,
+        }));
       if (!data.length) throw new Error("Nenhuma linha válida. A coluna 'nome' é obrigatória.");
       const { error } = await supabase.from("groups").insert(data);
       if (error) throw error;
       return data.length;
     },
-    onSuccess: (n) => { toast.success(`${n} grupo(s) importado(s)`); qc.invalidateQueries({ queryKey: ["groups"] }); onClose(); },
+    onSuccess: (n) => {
+      toast.success(`${n} grupo(s) importado(s)`);
+      qc.invalidateQueries({ queryKey: ["groups"] });
+      onClose();
+    },
     onError: (e) => toast.error(errMsg(e)),
   });
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Importar grupos</DialogTitle>
-          <DialogDescription>Colunas aceitas: nome (obrigatória), url, nicho, categoria, membros, descricao. Separador vírgula ou ponto e vírgula.</DialogDescription></DialogHeader>
-        <Input type="file" accept=".csv,text/csv" aria-label="Arquivo CSV" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setRows(parseCsv(await f.text())); }} />
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Importar grupos</DialogTitle>
+          <DialogDescription>
+            Envie um CSV ou cole os links abaixo. A IA categoriza os nichos pelo nome do grupo e você pode editar tudo antes de importar.
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          type="file"
+          accept=".csv,text/csv"
+          aria-label="Arquivo CSV"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (f) handleLoadRows(parseCsv(await f.text()));
+          }}
+        />
         <p className="text-center text-xs text-muted-foreground">ou cole os links dos grupos, um por linha</p>
-        <Textarea aria-label="Links dos grupos" rows={5} placeholder={"https://www.facebook.com/groups/123\nhttps://www.facebook.com/groups/achadinhos"} onChange={(e) => setRows(linesToRows(e.target.value))} />
-        {rows.length > 0 && <p className="text-sm text-muted-foreground">{rows.length} linha(s) encontradas. Exemplo: {rows[0]?.["nome"] ?? rows[0]?.["name"] ?? "—"}</p>}
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button disabled={!rows.length || imp.isPending} onClick={() => imp.mutate()}>Importar</Button></DialogFooter>
+        <Textarea
+          aria-label="Links dos grupos"
+          rows={4}
+          placeholder={"https://www.facebook.com/groups/123\nhttps://www.facebook.com/groups/achadinhos"}
+          onChange={(e) => setRows(toDrafts(linesToRows(e.target.value)))}
+          onPaste={(e) => {
+            const el = e.currentTarget;
+            setTimeout(() => {
+              const drafts = toDrafts(linesToRows(el.value));
+              if (drafts.length > 0 && drafts.length <= 100) categorize.mutate(drafts);
+            }, 0);
+          }}
+        />
+        {rows.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-medium">{rows.length} grupo(s) pronto(s) para revisar</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={categorize.isPending}
+                onClick={() => categorize.mutate(rows)}
+              >
+                {categorize.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                Categorizar nichos com IA
+              </Button>
+            </div>
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {rows.map((r) => (
+                <div key={r.key} className="grid gap-2 rounded-lg border p-2.5 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-center">
+                  <Input
+                    aria-label="Nome do grupo importado"
+                    value={r.name}
+                    onChange={(e) =>
+                      setRows((prev) => prev.map((x) => (x.key === r.key ? { ...x, name: e.target.value } : x)))
+                    }
+                    className="h-8 min-w-0 text-sm"
+                  />
+                  <select
+                    aria-label={`Nicho de ${r.name}`}
+                    className={selectClass + " h-8 text-xs"}
+                    value={r.nicheId}
+                    onChange={(e) =>
+                      setRows((prev) =>
+                        prev.map((x) => (x.key === r.key ? { ...x, nicheId: e.target.value, aiSuggested: false } : x)),
+                      )
+                    }
+                  >
+                    <option value="">Sem nicho</option>
+                    {niches.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remover ${r.name}`}
+                    className="h-8 w-8 text-destructive"
+                    onClick={() => setRows((prev) => prev.filter((x) => x.key !== r.key))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancelar</Button>
+          <Button disabled={!rows.length || imp.isPending} onClick={() => imp.mutate()}>
+            {imp.isPending ? "Importando..." : `Importar (${rows.length})`}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

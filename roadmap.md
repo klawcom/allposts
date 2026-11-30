@@ -18,6 +18,7 @@
 - [x] Escolher artes para campanhas e publicações
 - [x] Temas de criativos por nicho, testes e atualização do ANTIGRAVITY
 - [x] Suporte multi-afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu) na importação por link, filtro/badges de loja e copy padrão
+- [x] Melhorar motor de busca de grupos públicos, adicionar categorização de nichos com IA editável na importação/descoberta e busca direta de produtos em alta nos marketplaces
 - [x] Testar no app publicado (com Firecrawl ativo) a importação de links do AliExpress
 - [ ] Testar links reais de Shopee, TikTok Shop e Temu no app publicado
 - [ ] Publicar o app em uma URL própria

@@ -15,11 +15,12 @@ import { importProductFromUrl, type ImportedProduct } from "@/lib/ai.functions";
 import { useNiches, computeDiscount, toNumber, errMsg } from "@/lib/data";
 import { MARKETPLACE_LIST, detectMarketplaceFromUrl, getMarketplaceInfo } from "@/lib/marketplace";
 
-export function ProductImportDialog({ onClose }: { onClose: () => void }) {
+export function ProductImportDialog({ onClose, initialUrl = "" }: { onClose: () => void; initialUrl?: string }) {
   const qc = useQueryClient();
   const fn = useServerFn(importProductFromUrl);
   const { data: niches = [] } = useNiches();
-  const [link, setLink] = useState("");
+  const [link, setLink] = useState(initialUrl);
+  const [affiliateLink, setAffiliateLink] = useState(initialUrl);
   const [draft, setDraft] = useState<ImportedProduct | null>(null);
   const [imgs, setImgs] = useState<string[]>([]);
 
@@ -30,6 +31,7 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }) {
     onSuccess: (d) => {
       setDraft(d);
       setImgs(d.images.slice(0, 5));
+      setAffiliateLink(link.trim());
     },
     onError: (e) => toast.error(errMsg(e)),
   });
@@ -37,6 +39,8 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }) {
   const save = useMutation({
     mutationFn: async () => {
       if (!draft) return;
+      const cleanAff = affiliateLink.trim();
+      if (cleanAff && !/^https?:\/\//.test(cleanAff)) throw new Error("O link de afiliado precisa começar com http:// ou https://");
       const o = draft.original_price;
       const p = draft.promo_price;
       const nicheId = niches.find((n) => n.name.toLowerCase() === draft.suggested_niche.toLowerCase())?.id ?? null;
@@ -54,7 +58,7 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }) {
           promo_price: o != null ? p : null,
           discount_percent: computeDiscount(o, p),
           product_url: draft.product_url,
-          affiliate_url: link.trim(),
+          affiliate_url: cleanAff || link.trim(),
           image_url: imgs[0] ?? null,
           niche_id: nicheId,
           notes: `Importado (${storeName}) com IA. Confira preços antes de divulgar.`,
@@ -185,6 +189,9 @@ export function ProductImportDialog({ onClose }: { onClose: () => void }) {
             </Field>
             <Field label="Nicho sugerido" htmlFor="imp-niche" className="min-w-0">
               <Input id="imp-niche" value={draft.suggested_niche} onChange={(e) => set("suggested_niche", e.target.value)} />
+            </Field>
+            <Field label="Link de afiliado (para divulgação)" htmlFor="imp-aff" className="min-w-0 sm:col-span-2" hint="Se importou usando o link público da loja, cole aqui o seu link de afiliado gerado na plataforma.">
+              <Input id="imp-aff" type="url" value={affiliateLink} onChange={(e) => setAffiliateLink(e.target.value)} placeholder="https://..." />
             </Field>
           </div>
         )}
