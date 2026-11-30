@@ -2,10 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson } from "./ai.server";
+import { isSecurityCheck } from "./product-import.server";
 import {
   buildMarketplaceSearchQueries,
+  buildMercadoLivreLiveUrl,
   DISCOVERY_MODE_LABELS,
-  extractMercadoLivreRankingLinks,
+  extractMercadoLivreListingItems,
   filterMarketplaceSearchResults,
   type DiscoveredMarketplaceProduct,
   type RawSearchRow,
@@ -13,7 +15,7 @@ import {
 
 const discoverySchema = z.object({
   marketplace: z.enum(["all", "mercado_livre", "aliexpress", "shopee", "tiktok_shop", "temu"]),
-  mode: z.enum(["virais", "mais_vendidos", "mais_curtidos", "ofertas"]),
+  mode: z.enum(["mais_vendidos", "mais_relevantes", "virais", "mais_curtidos", "ofertas"]),
   query: z.string().trim().max(100),
 });
 
@@ -48,14 +50,50 @@ async function firecrawlPost<T>(path: "search" | "scrape", payload: Record<strin
   return JSON.parse(body) as T;
 }
 
+async function scrapeMercadoLivreLive(mode: z.infer<typeof discoverySchema>["mode"], query: string): Promise<RawSearchRow[]> {
+  const targetUrl = buildMercadoLivreLiveUrl(mode, query);
+  const res = await firecrawlPost<{ data?: { html?: string; rawHtml?: string; markdown?: string; metadata?: Record<string, unknown> } }>(
+    "scrape",
+    {
+      url: targetUrl,
+      formats: ["markdown", "html"],
+      onlyMainContent: false,
+      waitFor: 1500,
+      location: { country: "BR", languages: ["pt-BR"] },
+    },
+  );
+  const html = [res.data?.html, res.data?.rawHtml].filter(Boolean).join("\n");
+  const md = res.data?.markdown ?? "";
+  const title = typeof res.data?.metadata?.["ogTitle"] === "string" ? res.data.metadata["ogTitle"] : null;
+  if (isSecurityCheck({ title, text: md || html.slice(0, 3000) })) {
+    return [];
+  }
+  const sourceNote = query.trim()
+    ? `Produto ativo encontrado na busca ao vivo do Mercado Livre.`
+    : mode === "ofertas"
+      ? "Produto ativo listado em Ofertas do Mercado Livre."
+      : "Produto ativo listado em Mais Vendidos do Mercado Livre.";
+  return extractMercadoLivreListingItems(html, md, sourceNote);
+}
+
 export const discoverMarketplaceProducts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => discoverySchema.parse(d))
   .handler(async ({ data }) => {
+    const includesMl = data.marketplace === "mercado_livre" || data.marketplace === "all";
+
+    // When searching Mercado Livre, prioritize live active pages (lista.mercadolivre.com.br / /mais-vendidos / /ofertas)
+    // so paused & international Google-cached listings don't dominate results.
+    const liveMlPromise: Promise<RawSearchRow[]> = includesMl
+      ? scrapeMercadoLivreLive(data.mode, data.query).catch((err) => {
+          console.error("Live Mercado Livre scrape failed, falling back to search", err);
+          return [];
+        })
+      : Promise.resolve([]);
+
     const queries = buildMarketplaceSearchQueries(data);
     const searchLimit = data.marketplace === "all" ? 8 : 15;
-
-    const tasks: Promise<RawSearchRow[]>[] = queries.map((q) =>
+    const searchPromises: Promise<RawSearchRow[]>[] = queries.map((q) =>
       firecrawlPost<{ data?: { web?: RawSearchRow[] } }>("search", {
         query: q,
         limit: searchLimit,
@@ -64,39 +102,32 @@ export const discoverMarketplaceProducts = createServerFn({ method: "POST" })
       }).then((res) => res.data?.web ?? []),
     );
 
-    // When looking for Mercado Livre bestsellers or offers without a narrow keyword, also read the official public ranking page.
-    if (
-      (data.marketplace === "mercado_livre" || data.marketplace === "all") &&
-      (data.mode === "mais_vendidos" || data.mode === "ofertas") &&
-      !data.query
-    ) {
-      const targetUrl =
-        data.mode === "mais_vendidos"
-          ? "https://www.mercadolivre.com.br/mais-vendidos"
-          : "https://www.mercadolivre.com.br/ofertas";
-      tasks.push(
-        firecrawlPost<{ data?: { html?: string; rawHtml?: string } }>("scrape", {
-          url: targetUrl,
-          formats: ["html"],
-          onlyMainContent: false,
-          location: { country: "BR", languages: ["pt-BR"] },
-        }).then((res) => extractMercadoLivreRankingLinks(`${res.data?.html ?? ""}\n${res.data?.rawHtml ?? ""}`)),
-      );
-    }
+    const [liveMlRows, ...searchSettled] = await Promise.all([
+      liveMlPromise,
+      ...searchPromises.map((p) =>
+        p.then(
+          (value) => ({ status: "fulfilled" as const, value }),
+          (reason) => ({ status: "rejected" as const, reason }),
+        ),
+      ),
+    ]);
 
-    const settled = await Promise.allSettled(tasks);
-    const creditErr = settled.find(
+    const creditErr = searchSettled.find(
       (r) => r.status === "rejected" && r.reason instanceof Error && r.reason.message.includes("créditos"),
     );
-    if (creditErr && creditErr.status === "rejected") throw creditErr.reason;
+    if (creditErr && creditErr.status === "rejected" && liveMlRows.length === 0) {
+      throw creditErr.reason;
+    }
 
-    const rawRows = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-    if (rawRows.length === 0 && settled.every((r) => r.status === "rejected")) {
-      const firstErr = settled[0];
+    const searchRows = searchSettled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+    // Live ML items go FIRST so active, national, ranked items appear at the top.
+    const combinedRows = [...liveMlRows, ...searchRows];
+    if (combinedRows.length === 0 && searchSettled.every((r) => r.status === "rejected")) {
+      const firstErr = searchSettled[0];
       if (firstErr?.status === "rejected") throw firstErr.reason;
     }
 
-    const candidates = filterMarketplaceSearchResults(rawRows, data.marketplace).slice(0, 25);
+    const candidates = filterMarketplaceSearchResults(combinedRows, data.marketplace).slice(0, 25);
     if (candidates.length === 0) return { items: [] as DiscoveredMarketplaceProduct[] };
 
     if (process.env["LOVABLE_API_KEY"]) {
@@ -130,8 +161,8 @@ export const discoverMarketplaceProducts = createServerFn({ method: "POST" })
           "marketplace_trending_filter",
           schema,
           `Filtre os resultados reais abaixo para o critério "${modeLabel}"${data.query ? ` e tema "${data.query}"` : ""}.
-Regras:
-- Marque keep=true apenas para produtos reais de loja (descarte páginas institucionais, listas genéricas de blog ou ajuda).
+Regras obrigatórias:
+- Marque keep=true APENAS para produtos específicos reais e ativos nacionais (descarte páginas de busca/categoria, anúncios pausados/indisponíveis/esgotados e compra internacional).
 - Em clean_title, deixe o nome claro e curto do produto usando somente dados do título fornecido.
 - Em highlight, resuma em 1 frase curta apenas o que o snippet/listagem indica (sem inventar vendas, curtidas ou preços).
 - Mantenha exatamente a mesma url.
@@ -160,4 +191,3 @@ ${rowsText}`,
 
     return { items: candidates };
   });
-

@@ -27,7 +27,7 @@ export function MarketplaceDiscoveryDialog({
 }) {
   const fn = useServerFn(discoverMarketplaceProducts);
   const [marketplace, setMarketplace] = useState<MarketplaceFilter>("all");
-  const [mode, setMode] = useState<DiscoveryMode>("virais");
+  const [mode, setMode] = useState<DiscoveryMode>("mais_vendidos");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<DiscoveredMarketplaceProduct[]>([]);
   const [searched, setSearched] = useState(false);
