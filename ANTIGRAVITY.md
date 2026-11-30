@@ -6,7 +6,7 @@ Você vai continuar o desenvolvimento do ALL POSTS sem refazer o que já funcion
 
 As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tailwind, Lovable Cloud e Supabase por meio dos clientes gerados. Todas as páginas privadas ficam em `src/routes/_authenticated/`.
 
-- Login por e-mail/senha com recuperação, Google, Microsoft e Apple. Login com Lovable foi removido.
+- Login por e-mail/senha com recuperação, Google, Microsoft e Apple. Login com Lovable foi removido. Retorno de login/OAuth em `/` (`/#`) redireciona automaticamente para `/dashboard` via `src/routes/index.tsx`, `src/routes/__root.tsx` e `src/lib/auth-redirect.ts` (sem travar na tela inicial).
 - Dashboard com dados reais; nichos; perfis do Facebook apenas para organização; produtos com preços, desconto, links, foto e status.
 - Importação de produto multi-afiliados por link curto ou completo (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu) em `src/lib/product-import.server.ts`, `src/lib/marketplace.ts` e `src/components/product-import-dialog.tsx` (`ml-import-dialog.tsx` mantido como reexport). Identificação automática da loja na lista e filtro de produtos em `src/routes/_authenticated/products.tsx`, tags nas mídias e frase de urgência adaptada por loja em `defaultPostText`. Quando a loja exige JavaScript ou bloqueia parcialmente (ex.: fallback sem Firecrawl), preserva título, fotos e exibe aviso para o usuário completar preço/descrição antes de salvar.
 - Importação do Mercado Livre testada anteriormente com links reais (incluindo `https://meli.la/1gupBF5`). Importação do AliExpress validada pelo usuário no app com Firecrawl ativo (`_c3cXFWMd`, `_c4OQx6Lb`, `_c399nrPX`). Falta testar links reais de Shopee, TikTok Shop e Temu quando disponíveis.
@@ -32,7 +32,7 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 
 ## Verificações já realizadas
 
-- 48 testes automáticos passando em 11 arquivos (`bunx vitest run --maxWorkers=2`), além de checagem TypeScript (`bunx tsc -b --noEmit`) e build de produção (`bun run build`), cobrindo detecção e limpeza de URLs das 5 lojas (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu), parser HTML/JSON-LD, copy com CTA e link na 1ª linha, inserção de emojis no cursor/FormData, herança e substituição de artes (`selected_media_ids`), temas de criativos por nicho, filtros de grupos e recorte exato de 1200 × 630.
+- 51 testes automáticos passando em 12 arquivos (`bunx vitest run --maxWorkers=2`), além de checagem TypeScript (`bunx tsc -b --noEmit`) e build de produção (`bun run build`), cobrindo redirecionamento pós-login, detecção e limpeza de URLs das 5 lojas (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu), parser HTML/JSON-LD, copy com CTA e link na 1ª linha, inserção de emojis no cursor/FormData, herança e substituição de artes (`selected_media_ids`), temas de criativos por nicho, filtros de grupos e recorte exato de 1200 × 630.
 - Busca real por “Ofertas e promoções”: encontrou um grupo público, salvou, leu na lista e o registro de teste foi removido.
 - Criativo real da Creatina Dark Lab 300 g: imagem 1200 × 630 conferida, texto gerado, arquivo salvo e lido na Biblioteca de mídia; a arte quadrada do teste anterior foi removida.
 - Busca de grupos e criativo verificados a 390 px sem rolagem lateral e sem erros de console.

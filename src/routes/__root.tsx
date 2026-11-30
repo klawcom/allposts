@@ -14,6 +14,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { shouldRedirectAuthenticatedFrom } from "../lib/auth-redirect";
 
 function NotFoundComponent() {
   return (
@@ -126,10 +127,17 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((event) => {
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        router.navigate({ to: "/reset-password", replace: true });
+        return;
+      }
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
       router.invalidate();
       if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+      if (event === "SIGNED_IN" && session && shouldRedirectAuthenticatedFrom(router.state.location.pathname)) {
+        router.navigate({ to: "/dashboard", replace: true });
+      }
     });
     return () => data.subscription.unsubscribe();
   }, [router, queryClient]);

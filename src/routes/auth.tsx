@@ -74,14 +74,20 @@ function AuthPage() {
     const { error } = await supabase.auth.signInWithPassword(parsed.data);
     setBusy(false);
     if (error) { toast.error(error.message.includes("confirm") ? "Confirme seu e-mail antes de entrar." : "E-mail ou senha incorretos."); return; }
-    navigate({ to: "/dashboard" });
+    navigate({ to: "/dashboard", replace: true });
   }
 
   async function social(provider: "google" | "microsoft" | "apple") {
+    setBusy(true);
     const result = await lovable.auth.signInWithOAuth(provider, { redirect_uri: window.location.origin });
-    if (result.error) { toast.error("Não foi possível entrar. Tente novamente."); return; }
+    if (result.error) {
+      setBusy(false);
+      toast.error("Não foi possível entrar. Tente novamente.");
+      return;
+    }
     if (result.redirected) return;
-    navigate({ to: "/dashboard" });
+    setBusy(false);
+    navigate({ to: "/dashboard", replace: true });
   }
 
   return (
@@ -142,13 +148,13 @@ function AuthPage() {
               ))}
               <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground"><div className="h-px flex-1 bg-border" />ou<div className="h-px flex-1 bg-border" /></div>
               <div className="space-y-2">
-                <Button type="button" variant="outline" className="w-full border-[#8E918F] bg-[#131314] text-[#E3E3E3] hover:bg-[#131314]/90 hover:text-[#E3E3E3]" onClick={() => social("google")}>
+                <Button type="button" variant="outline" disabled={busy} className="w-full border-[#8E918F] bg-[#131314] text-[#E3E3E3] hover:bg-[#131314]/90 hover:text-[#E3E3E3]" onClick={() => social("google")}>
                   <GoogleLogo />Continuar com Google
                 </Button>
-                <Button type="button" variant="outline" className="w-full" onClick={() => social("microsoft")}>
+                <Button type="button" variant="outline" disabled={busy} className="w-full" onClick={() => social("microsoft")}>
                   <MicrosoftLogo />Continuar com Microsoft
                 </Button>
-                <Button type="button" className="w-full bg-[#FFFFFF] text-[#000000] hover:bg-[#FFFFFF]/90" onClick={() => social("apple")}>
+                <Button type="button" disabled={busy} className="w-full bg-[#FFFFFF] text-[#000000] hover:bg-[#FFFFFF]/90" onClick={() => social("apple")}>
                   Continuar com Apple
                 </Button>
               </div>
