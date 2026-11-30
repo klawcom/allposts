@@ -27,3 +27,13 @@ export function countPerDay(timestamps: string[], days: number, now = new Date()
   }
   return buckets;
 }
+
+/** Inserts `snippet` into `text` at [start, end] (or appends at the end when omitted). */
+export function insertAtSelection(text: string, snippet: string, start?: number | null, end?: number | null) {
+  const safeStart = start != null && start >= 0 && start <= text.length ? start : text.length;
+  const safeEnd = end != null && end >= safeStart && end <= text.length ? end : safeStart;
+  return {
+    value: `${text.slice(0, safeStart)}${snippet}${text.slice(safeEnd)}`,
+    cursor: safeStart + snippet.length,
+  };
+}

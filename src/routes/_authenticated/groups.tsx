@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
+import { AssistTextarea } from "@/components/common/text-assist";
 import { useFbProfiles, useGroups, useNiches, toNumber, toText, errMsg } from "@/lib/data";
 import { GROUP_STATUS, label } from "@/lib/constants";
 import { parseCsv } from "@/lib/csv";
@@ -157,14 +158,14 @@ function GroupDialog({ group, onClose }: { group: Group | null; onClose: () => v
           <Field label="Categoria" htmlFor="g-cat"><Input id="g-cat" name="category" defaultValue={group?.category ?? ""} /></Field>
           <Field label="Perfil associado" htmlFor="g-prof"><select id="g-prof" name="facebook_profile_id" className={selectClass} defaultValue={group?.facebook_profile_id ?? ""}><option value="">Nenhum</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="Membros (se conhecido)" htmlFor="g-mem"><Input id="g-mem" name="member_count" inputMode="numeric" defaultValue={group?.member_count ?? ""} /></Field>
-          <Field label="Descrição" htmlFor="g-desc" className="sm:col-span-2"><Textarea id="g-desc" name="description" rows={2} defaultValue={group?.description ?? ""} /></Field>
-          <Field label="Regras do grupo" htmlFor="g-rules" className="sm:col-span-2"><Textarea id="g-rules" name="rules" rows={3} defaultValue={group?.rules ?? ""} /></Field>
+          <Field label="Descrição" htmlFor="g-desc" className="sm:col-span-2"><AssistTextarea id="g-desc" name="description" rows={2} defaultValue={group?.description ?? ""} /></Field>
+          <Field label="Regras do grupo" htmlFor="g-rules" className="sm:col-span-2"><AssistTextarea id="g-rules" name="rules" rows={3} defaultValue={group?.rules ?? ""} /></Field>
           <Field label="Frequência permitida" htmlFor="g-freq"><Input id="g-freq" name="post_frequency" placeholder="Ex.: 1 post por dia" defaultValue={group?.post_frequency ?? ""} /></Field>
           <Field label="Horários recomendados" htmlFor="g-times"><Input id="g-times" name="recommended_times" placeholder="Ex.: 12h, 19h" defaultValue={group?.recommended_times ?? ""} /></Field>
           <div className="flex items-center gap-2"><Switch id="g-ver" checked={verified} onCheckedChange={setVerified} /><Label htmlFor="g-ver">Regras verificadas</Label></div>
           <div className="flex items-center gap-2"><Switch id="g-com" checked={commercial} onCheckedChange={setCommercial} /><Label htmlFor="g-com">Divulgação comercial permitida</Label></div>
           <Field label="Status" htmlFor="g-status"><select id="g-status" name="status" className={selectClass} defaultValue={group?.status ?? "ativo"}>{Object.entries(GROUP_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-          <Field label="Observações" htmlFor="g-notes" className="sm:col-span-2"><Textarea id="g-notes" name="notes" rows={2} defaultValue={group?.notes ?? ""} /></Field>
+          <Field label="Observações" htmlFor="g-notes" className="sm:col-span-2"><AssistTextarea id="g-notes" name="notes" rows={2} defaultValue={group?.notes ?? ""} /></Field>
         </form>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" form="group-form" disabled={save.isPending}>{save.isPending ? "Salvando..." : "Salvar"}</Button></DialogFooter>
       </DialogContent>

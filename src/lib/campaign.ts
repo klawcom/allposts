@@ -29,13 +29,45 @@ export function recentlyPostedGroups(logs: { group_id: string | null; created_at
 /** Default text for a product when no saved post exists. Never invents data: only uses stored fields. */
 export function defaultPostText(p: { name: string; promo_price: number | null; original_price: number | null; discount_percent: number | null; affiliate_url: string | null; product_url: string | null }) {
   const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const lines = [`🔥 ${p.name}`];
-  if (p.promo_price != null && p.original_price != null) lines.push(`De ${brl(p.original_price)} por ${brl(p.promo_price)}${p.discount_percent != null ? ` (-${p.discount_percent}%)` : ""}`);
-  else if (p.promo_price ?? p.original_price) lines.push(`Por ${brl((p.promo_price ?? p.original_price)!)}`);
   const link = p.affiliate_url ?? p.product_url;
-  if (link) lines.push(`👉 ${link}`);
+  const lines = [
+    link ? `⚡ Garanta sua oferta agora 👉 ${link}` : "🔥 Oferta especial para você conferir 👇",
+    `🛍️ ${p.name}`,
+  ];
+  if (p.promo_price != null && p.original_price != null) lines.push(`💸 De ${brl(p.original_price)} por ${brl(p.promo_price)}${p.discount_percent != null ? ` (-${p.discount_percent}%)` : ""}`);
+  else if (p.promo_price ?? p.original_price) lines.push(`💸 Por ${brl((p.promo_price ?? p.original_price)!)}`);
+  lines.push("⏳ Oferta sujeita a alteração de preço e disponibilidade no Mercado Livre — aproveite enquanto está ativa!");
   lines.push("#publi Link de afiliado: posso receber comissão por compras.");
   return lines.join("\n");
+}
+
+export type PostVariationInput = {
+  hook_line?: string;
+  title: string;
+  body: string;
+  benefits: string[];
+  cta: string;
+};
+
+/** Formats an AI variation placing CTA + affiliate link on the first line when available. */
+export function formatVariationPost(v: PostVariationInput, fallbackLink?: string | null): string {
+  const link = fallbackLink?.trim() || null;
+  let firstLine = v.hook_line?.trim() ?? "";
+  if (link && firstLine && !firstLine.includes(link)) {
+    firstLine = `${firstLine} 👉 ${link}`;
+  } else if (link && !firstLine && !v.title.includes(link)) {
+    firstLine = `⚡ Garanta sua oferta agora 👉 ${link}`;
+  }
+  const parts = [
+    firstLine || null,
+    v.title.trim(),
+    "",
+    v.body.trim(),
+    v.benefits.length ? "\n" + v.benefits.map((b) => `✅ ${b}`).join("\n") : "",
+    "",
+    v.cta.trim(),
+  ].filter((x): x is string => x !== null);
+  return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** Picks posts in rotation per product: the n-th task of a product gets its (n mod count)-th text. */
@@ -52,4 +84,41 @@ export function rotatePosts(items: { product_id: string }[], posts: { id: string
 /** Counts publications marked today (local day) for the daily limit. */
 export function publishedToday(logs: { created_at: string; status: string }[], now = new Date()) {
   return logs.filter((l) => l.status === "publicado" && new Date(l.created_at).toDateString() === now.toDateString()).length;
+}
+
+export type MediaRef = { id: string; product_id: string | null; campaign_id?: string | null };
+
+/**
+ * Resolves effective media for a scheduled task:
+ * - Explicit `selected_media_ids` array on the task (including `[]`) overrides campaign media.
+ * - `null` inherits `campaignSelectedIds` filtered to the task's product or generic campaign media (`product_id === null`).
+ */
+export function resolveTaskMedia<T extends MediaRef>(
+  task: { product_id: string | null; selected_media_ids: string[] | null },
+  campaignSelectedIds: string[],
+  media: T[],
+): T[] {
+  const byId = new Map(media.map((m) => [m.id, m]));
+  if (task.selected_media_ids !== null) {
+    return task.selected_media_ids.map((id) => byId.get(id)).filter((m): m is T => !!m);
+  }
+  return campaignSelectedIds
+    .map((id) => byId.get(id))
+    .filter((m): m is T => !!m && (m.product_id === null || m.product_id === task.product_id));
+}
+
+/** Sorts media so items linked to the target products/campaign appear first. */
+export function rankMediaForSelection<T extends MediaRef>(
+  media: T[],
+  productIds: string[],
+  campaignId?: string | null,
+): T[] {
+  const prodSet = new Set(productIds);
+  const score = (m: T) => {
+    if (m.product_id && prodSet.has(m.product_id)) return 0;
+    if (campaignId && m.campaign_id === campaignId) return 1;
+    if (m.product_id === null) return 2;
+    return 3;
+  };
+  return [...media].sort((a, b) => score(a) - score(b));
 }

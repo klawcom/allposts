@@ -1,22 +1,25 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, Check, Copy, ListPlus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Copy, ImageIcon, ListPlus, Pencil, Plus, Save, Send, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader, Loading, ErrorBox, EmptyState, ConfirmAction } from "@/components/common/page";
 import { selectClass } from "@/components/common/form-fields";
+import { AssistTextarea } from "@/components/common/text-assist";
 import { CampaignDialog } from "@/components/campaign-dialog";
+import { MediaPicker, TaskMediaDialog } from "@/components/media-picker";
 import { CAMPAIGN_STATUS, TASK_STATUS, label } from "@/lib/constants";
-import { buildQueue, defaultPostText, recentlyPostedGroups, rotatePosts } from "@/lib/campaign";
+import { generatePosts } from "@/lib/ai.functions";
+import { buildQueue, defaultPostText, formatVariationPost, recentlyPostedGroups, resolveTaskMedia, rotatePosts } from "@/lib/campaign";
 import { formatBRL, formatDateTime } from "@/lib/format";
-import { errMsg } from "@/lib/data";
+import { errMsg, useMedia } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/campaigns/$campaignId")({
   head: () => ({ meta: [{ title: "Campanha — ALL POSTS" }] }),
@@ -42,10 +45,35 @@ function useCampaignDetail(id: string) {
 function CampaignDetail() {
   const { campaignId } = Route.useParams();
   const { data, isLoading, error } = useCampaignDetail(campaignId);
+  const { data: allMedia = [] } = useMedia();
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [minI, setMinI] = useState("10"); const [maxI, setMaxI] = useState("20");
+  const [campaignMediaIds, setCampaignMediaIds] = useState<string[]>([]);
+  const [taskMediaTarget, setTaskMediaTarget] = useState<{ id: string; label: string; product_id: string | null; selected_media_ids: string[] | null } | null>(null);
   const refresh = () => { for (const k of ["campaign-detail", "campaigns", "dashboard", "tasks"]) qc.invalidateQueries({ queryKey: [k] }); };
+
+  useEffect(() => {
+    if (data?.campaign) setCampaignMediaIds(data.campaign.selected_media_ids ?? []);
+  }, [data?.campaign]);
+
+  const saveCampaignMedia = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { error } = await supabase.from("campaigns").update({ selected_media_ids: ids }).eq("id", campaignId);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Artes da campanha atualizadas"); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const saveTaskMedia = useMutation({
+    mutationFn: async ({ taskId, ids }: { taskId: string; ids: string[] | null }) => {
+      const { error } = await supabase.from("scheduled_tasks").update({ selected_media_ids: ids }).eq("id", taskId);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Artes da publicação atualizadas"); setTaskMediaTarget(null); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
 
   const setStatus = useMutation({
     mutationFn: async (status: string) => { const { error } = await supabase.from("campaigns").update({ status }).eq("id", campaignId); if (error) throw error; },
@@ -79,7 +107,7 @@ function CampaignDetail() {
     mutationFn: async () => {
       if (!data) throw new Error("Campanha não carregada");
       const c = data.campaign;
-      const { data: copy, error } = await supabase.from("campaigns").insert({ name: `${c.name} (cópia)`, facebook_profile_id: c.facebook_profile_id, notes: c.notes, status: "rascunho" }).select("id").single();
+      const { data: copy, error } = await supabase.from("campaigns").insert({ name: `${c.name} (cópia)`, facebook_profile_id: c.facebook_profile_id, notes: c.notes, selected_media_ids: c.selected_media_ids ?? [], status: "rascunho" }).select("id").single();
       if (error) throw error;
       const ops = [
         c.campaign_products.length ? supabase.from("campaign_products").insert(c.campaign_products.map((x) => ({ campaign_id: copy.id, product_id: x.product_id }))) : null,
@@ -125,7 +153,12 @@ function CampaignDetail() {
           {tasks.length > 0 && <Button asChild><Link to="/publications" search={{ campaign: campaignId }}><Send />Publicar</Link></Button>}
         </>} />
       <Tabs defaultValue="matrix">
-        <TabsList className="flex-wrap"><TabsTrigger value="matrix">Destinos</TabsTrigger><TabsTrigger value="texts">Textos ({posts.length})</TabsTrigger><TabsTrigger value="review">Revisão e fila ({tasks.length})</TabsTrigger></TabsList>
+        <TabsList className="flex h-auto flex-wrap">
+          <TabsTrigger value="matrix">Destinos</TabsTrigger>
+          <TabsTrigger value="texts">Textos ({posts.length})</TabsTrigger>
+          <TabsTrigger value="media">Artes ({campaignMediaIds.length})</TabsTrigger>
+          <TabsTrigger value="review">Revisão e fila ({tasks.length})</TabsTrigger>
+        </TabsList>
 
         <TabsContent value="matrix" className="mt-4">
           {!products.length || !groups.length ? <EmptyState icon={ListPlus} title="Selecione produtos e grupos" description="Edite a campanha para escolher o que divulgar e onde." action={<Button onClick={() => setEditOpen(true)}>Editar campanha</Button>} /> : (
@@ -142,8 +175,25 @@ function CampaignDetail() {
         </TabsContent>
 
         <TabsContent value="texts" className="mt-4 space-y-4">
-          <p className="text-sm text-muted-foreground">Com vários textos salvos para um produto, eles são usados em rodízio entre os grupos. Sem texto, a fila usa um texto padrão com nome, preço e link. Gere textos com IA em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link>.</p>
+          <p className="text-sm text-muted-foreground">Com vários textos salvos para um produto, eles são usados em rodízio entre os grupos. Sem texto, a fila usa um texto padrão com CTA e link na primeira linha. Gere textos com IA em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link> ou direto no botão IA de cada campo.</p>
           {products.map((p) => <ProductPosts key={p.id} campaignId={campaignId} product={p} posts={posts.filter((x) => x.product_id === p.id)} onChange={refresh} />)}
+        </TabsContent>
+
+        <TabsContent value="media" className="mt-4 space-y-4">
+          <Card>
+            <CardContent className="space-y-4 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">Artes selecionadas para a campanha</p>
+                  <p className="text-sm text-muted-foreground">Escolha os criativos e fotos que podem ser usados nas publicações. Se nenhuma arte for marcada, a campanha fica sem mídia por padrão.</p>
+                </div>
+                <Button size="sm" onClick={() => saveCampaignMedia.mutate(campaignMediaIds)} disabled={saveCampaignMedia.isPending}>
+                  <Save />{saveCampaignMedia.isPending ? "Salvando..." : "Salvar seleção"}
+                </Button>
+              </div>
+              <MediaPicker selected={campaignMediaIds} onChange={setCampaignMediaIds} productIds={products.map((p) => p.id)} campaignId={campaignId} />
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="review" className="mt-4 space-y-4">
@@ -165,6 +215,12 @@ function CampaignDetail() {
               {tasks.map((t) => {
                 const prod = products.find((p) => p.id === t.product_id);
                 const text = posts.find((x) => x.id === t.post_id)?.body ?? posts.find((x) => x.product_id === t.product_id)?.body ?? (prod ? defaultPostText(prod) : "");
+                const taskMedia = resolveTaskMedia(t, campaign.selected_media_ids ?? [], allMedia);
+                const mediaModeLabel = t.selected_media_ids === null
+                  ? `Herdado da campanha (${taskMedia.length})`
+                  : t.selected_media_ids.length === 0
+                    ? "Sem arte"
+                    : `Personalizado (${taskMedia.length})`;
                 return (
                   <details key={t.id} className="group p-3">
                     <summary className="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
@@ -172,8 +228,17 @@ function CampaignDetail() {
                       <span className="flex items-center gap-2"><span className="hidden text-xs text-muted-foreground sm:inline">{t.scheduled_for ? formatDateTime(t.scheduled_for) : "sem horário"}</span><Badge variant="secondary">{label(TASK_STATUS, t.status)}</Badge></span>
                     </summary>
                     <pre className="mt-2 whitespace-pre-wrap rounded-md bg-muted p-3 font-sans text-sm">{text}</pre>
-                    {prod && <p className="mt-1 text-xs text-muted-foreground">Preço: {formatBRL(prod.promo_price ?? prod.original_price)}</p>}
-                    {t.status === "pendente" && <ConfirmAction title="Remover da fila?" onConfirm={() => removeTask.mutate(t.id)} confirmLabel="Remover" trigger={<Button size="sm" variant="ghost" className="mt-2 text-destructive"><Trash2 />Remover</Button>} />}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {prod && <span>Preço: {formatBRL(prod.promo_price ?? prod.original_price)}</span>}
+                      <span>· Artes: {mediaModeLabel}</span>
+                      {taskMedia.length > 0 && <span>({taskMedia.map((m) => m.name).join(", ")})</span>}
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setTaskMediaTarget({ id: t.id, label: `${t.products?.name ?? "Produto"} → ${t.groups?.name ?? "Grupo"}`, product_id: t.product_id, selected_media_ids: t.selected_media_ids })}>
+                        <ImageIcon />Escolher artes
+                      </Button>
+                      {t.status === "pendente" && <ConfirmAction title="Remover da fila?" onConfirm={() => removeTask.mutate(t.id)} confirmLabel="Remover" trigger={<Button size="sm" variant="ghost" className="text-destructive"><Trash2 />Remover</Button>} />}
+                    </div>
                   </details>
                 );
               })}
@@ -182,6 +247,18 @@ function CampaignDetail() {
         </TabsContent>
       </Tabs>
       {editOpen && <CampaignDialog campaignId={campaignId} onClose={() => { setEditOpen(false); refresh(); }} />}
+      {taskMediaTarget && (
+        <TaskMediaDialog
+          title={taskMediaTarget.label}
+          productId={taskMediaTarget.product_id}
+          campaignId={campaignId}
+          campaignSelectedIds={campaign.selected_media_ids ?? []}
+          initialTaskSelectedIds={taskMediaTarget.selected_media_ids}
+          saving={saveTaskMedia.isPending}
+          onSave={(ids) => saveTaskMedia.mutate({ taskId: taskMediaTarget.id, ids })}
+          onClose={() => setTaskMediaTarget(null)}
+        />
+      )}
     </div>
   );
 }
@@ -190,9 +267,15 @@ function ProductPosts({ campaignId, product, posts, onChange }: {
   campaignId: string; product: { id: string; name: string; promo_price: number | null; original_price: number | null; discount_percent: number | null; affiliate_url: string | null; product_url: string | null };
   posts: { id: string; body: string; title: string | null }[]; onChange: () => void;
 }) {
+  const genFn = useServerFn(generatePosts);
   const [draft, setDraft] = useState("");
   const [editId, setEditId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const generateForProduct = async () => {
+    const res = await genFn({ data: { productId: product.id, count: 3, tone: "urgente, mas honesto" } });
+    const first = res.variations[0];
+    return first ? formatVariationPost(first, res.link) : null;
+  };
   const add = useMutation({
     mutationFn: async (body: string) => { if (!body.trim()) throw new Error("Escreva o texto"); const { error } = await supabase.from("posts").insert({ campaign_id: campaignId, product_id: product.id, body: body.trim(), source: "manual" }); if (error) throw error; },
     onSuccess: () => { setDraft(""); toast.success("Texto salvo"); onChange(); }, onError: (e) => toast.error(errMsg(e)),
@@ -210,7 +293,7 @@ function ProductPosts({ campaignId, product, posts, onChange }: {
       <CardContent className="space-y-3">
         {posts.map((p, i) => (
           <div key={p.id} className="rounded-md border p-3">
-            {editId === p.id ? <Textarea aria-label="Editar texto" rows={5} value={editText} onChange={(e) => setEditText(e.target.value)} /> : <pre className="whitespace-pre-wrap font-sans text-sm">{p.body}</pre>}
+            {editId === p.id ? <AssistTextarea aria-label="Editar texto" rows={5} value={editText} onChange={(e) => setEditText(e.target.value)} onValueChange={setEditText} onGenerateFromProduct={generateForProduct} /> : <pre className="whitespace-pre-wrap font-sans text-sm">{p.body}</pre>}
             <div className="mt-2 flex gap-1">
               <Badge variant="outline">Texto {i + 1}</Badge>
               <span className="flex-1" />
@@ -220,7 +303,7 @@ function ProductPosts({ campaignId, product, posts, onChange }: {
             </div>
           </div>
         ))}
-        <Textarea aria-label={`Novo texto para ${product.name}`} rows={4} placeholder="Escreva um texto para este produto..." value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <AssistTextarea aria-label={`Novo texto para ${product.name}`} rows={4} placeholder="Escreva um texto para este produto..." value={draft} onChange={(e) => setDraft(e.target.value)} onValueChange={setDraft} onGenerateFromProduct={generateForProduct} />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => add.mutate(draft)} disabled={add.isPending}><Plus />Salvar texto</Button>
           <Button size="sm" variant="outline" onClick={() => setDraft(defaultPostText(product))}>Usar modelo padrão</Button>

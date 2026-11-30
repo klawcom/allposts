@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
 import { cleanImportedDescription, scrapeMercadoLivre } from "./ml-import.server";
+import { AI_IMPROVE_LABELS, type ImproveMode } from "./constants";
 
 const variationSchema = {
   type: "object", additionalProperties: false, required: ["variations"],
@@ -10,13 +11,13 @@ const variationSchema = {
     variations: {
       type: "array",
       items: {
-        type: "object", additionalProperties: false, required: ["title", "body", "benefits", "cta"],
-        properties: { title: { type: "string" }, body: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, cta: { type: "string" } },
+        type: "object", additionalProperties: false, required: ["hook_line", "title", "body", "benefits", "cta"],
+        properties: { hook_line: { type: "string" }, title: { type: "string" }, body: { type: "string" }, benefits: { type: "array", items: { type: "string" } }, cta: { type: "string" } },
       },
     },
   },
 };
-export type Variation = { title: string; body: string; benefits: string[]; cta: string };
+export type Variation = { hook_line?: string; title: string; body: string; benefits: string[]; cta: string };
 
 export const generatePosts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -24,21 +25,36 @@ export const generatePosts = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: p, error } = await context.supabase.from("products").select("*, niches(name)").eq("id", data.productId).single();
     if (error || !p) throw new Error("Produto não encontrado");
-    const facts = productFacts({ ...p, niche: p.niches?.name });
-    const prompt = `Gere ${data.count} versões DIFERENTES de publicação para divulgar este produto em grupos do Facebook${data.niche ? ` do nicho "${data.niche}" (adapte a linguagem ao público desse nicho)` : ""}${data.tone ? `, com tom ${data.tone}` : ""}.
-Cada versão: título chamativo, texto principal (com emojis quando apropriado, incluindo preço e link de afiliado apenas se fornecidos), lista de benefícios reais extraídos dos dados, e uma chamada para ação.
+    const link = p.affiliate_url ?? p.product_url ?? null;
+    const facts = productFacts({ ...p, affiliate_url: link, niche: p.niches?.name });
+    const prompt = `Gere ${data.count} versões DIFERENTES e persuasivas de publicação para divulgar este produto em grupos do Facebook${data.niche ? ` do nicho "${data.niche}" (adapte a linguagem ao público desse nicho)` : ""}${data.tone ? `, com tom ${data.tone}` : ""}.
+Cada versão deve conter:
+- hook_line: primeira linha curta e persuasiva com CTA, emoji e o link exato logo após a chamada (se houver link nos dados), para aparecer antes do "Ver mais".
+- title: título chamativo com emoji (sem inventar dados).
+- body: texto principal com emojis equilibrados, destacando preço/desconto somente se fornecidos e aplicando urgência honesta (ex.: preço e disponibilidade podem mudar a qualquer momento, sem inventar estoque nem prazo).
+- benefits: lista de benefícios reais extraídos exclusivamente dos dados.
+- cta: chamada para ação final reforçando o clique no link e a identificação #publi quando houver link.
 Dados do produto (use apenas estes):
 ${facts}`;
     const out = await aiJson<{ variations: Variation[] }>("post_variations", variationSchema, prompt);
     await context.supabase.from("ai_generations").insert({ user_id: context.userId, product_id: p.id, kind: "variacoes", prompt: `${data.count} variações${data.niche ? ` · ${data.niche}` : ""}`, output: out, model: AI_MODEL });
-    return out;
+    return { ...out, link };
   });
 
-const IMPROVE_MODES = { reescrever: "Reescreva o texto mantendo o sentido", corrigir: "Corrija gramática e ortografia sem mudar o estilo", persuasivo: "Torne o texto mais persuasivo, sem exageros nem promessas falsas", objetivo: "Torne o texto mais objetivo e direto", reduzir: "Reduza o tamanho pela metade mantendo o essencial", titulos: "Crie 5 títulos chamativos para este texto (um por linha)", cta: "Crie 5 chamadas para ação para este texto (uma por linha)" } as const;
+const IMPROVE_MODES: Record<ImproveMode, string> = {
+  persuasivo: "Torne o texto mais persuasivo para divulgação no Facebook: comece já na primeira linha com CTA, emoji e o link (se houver no texto), use emojis equilibrados e urgência honesta sem inventar estoque, prazo ou promessa falsa",
+  emojis: "Adicione emojis adequados para facilitar a leitura em grupos do Facebook sem exagerar e sem alterar dados, preços ou links",
+  reescrever: "Reescreva o texto mantendo o sentido e deixando a leitura mais natural",
+  corrigir: "Corrija gramática e ortografia sem mudar o estilo",
+  objetivo: "Torne o texto mais objetivo e direto, mantendo CTA e link na primeira linha se existirem",
+  reduzir: "Reduza o tamanho pela metade mantendo CTA, link e informações principais",
+  titulos: "Crie 5 primeiras linhas chamativas com CTA e emojis para este texto (uma por linha)",
+  cta: "Crie 5 chamadas para ação persuasivas e honestas para este texto (uma por linha)",
+};
 
 export const improveText = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ text: z.string().min(5).max(5000), mode: z.enum(Object.keys(IMPROVE_MODES) as [keyof typeof IMPROVE_MODES, ...(keyof typeof IMPROVE_MODES)[]]) }).parse(d))
+  .inputValidator((d) => z.object({ text: z.string().min(5).max(5000), mode: z.enum(Object.keys(AI_IMPROVE_LABELS) as [ImproveMode, ...ImproveMode[]]) }).parse(d))
   .handler(async ({ data, context }) => {
     const out = await aiJson<{ result: string }>("improved_text", { type: "object", additionalProperties: false, required: ["result"], properties: { result: { type: "string" } } },
       `${IMPROVE_MODES[data.mode]}. Não acrescente informações que não estejam no texto original.\n\nTexto:\n${data.text}`);

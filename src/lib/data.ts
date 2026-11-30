@@ -54,6 +54,19 @@ export const useCampaigns = () =>
     },
   });
 
+export const useMedia = () =>
+  useQuery({
+    queryKey: ["media"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("media")
+        .select("*, products(name), campaigns(name)")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+
 export const toNumber = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").replace(",", ".").trim();
   if (!s) return null;

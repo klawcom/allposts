@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, recentlyPostedGroups, defaultPostText, rotatePosts, publishedToday } from "@/lib/campaign";
+import { buildQueue, recentlyPostedGroups, defaultPostText, formatVariationPost, rankMediaForSelection, resolveTaskMedia, rotatePosts, publishedToday } from "@/lib/campaign";
 
 describe("buildQueue", () => {
   it("creates one task per product×group, spaced by the interval", () => {
@@ -27,12 +27,59 @@ describe("recentlyPostedGroups", () => {
 });
 
 describe("defaultPostText", () => {
-  it("uses only stored data and discloses the affiliate link", () => {
+  it("uses only stored data, puts CTA and affiliate link on the first line, and keeps honest urgency", () => {
     const t = defaultPostText({ name: "Fone X", promo_price: 80, original_price: 100, discount_percent: 20, affiliate_url: "https://a.co", product_url: null });
+    const firstLine = t.split("\n")[0];
+    expect(firstLine).toContain("https://a.co");
     expect(t).toContain("Fone X");
     expect(t).toContain("(-20%)");
-    expect(t).toContain("https://a.co");
+    expect(t).toContain("alteração de preço e disponibilidade");
     expect(t).toContain("comissão");
+  });
+
+  it("handles products without links safely", () => {
+    const t = defaultPostText({ name: "Mouse Y", promo_price: null, original_price: 90, discount_percent: null, affiliate_url: null, product_url: null });
+    expect(t.split("\n")[0]).toContain("Oferta especial");
+    expect(t).toContain("Mouse Y");
+  });
+});
+
+describe("formatVariationPost", () => {
+  it("keeps hook_line first and ensures fallback link appears on line 1 when missing", () => {
+    const text = formatVariationPost(
+      { hook_line: "⚡ Oferta imperdível!", title: "Fone Bluetooth", body: "Som limpo.", benefits: ["Leve"], cta: "Clique e confira #publi" },
+      "https://meli.la/abc",
+    );
+    expect(text.split("\n")[0]).toBe("⚡ Oferta imperdível! 👉 https://meli.la/abc");
+  });
+
+  it("supports legacy variations without hook_line", () => {
+    const text = formatVariationPost({ title: "Título", body: "Corpo", benefits: ["Benefício"], cta: "CTA" });
+    expect(text.split("\n")[0]).toBe("Título");
+  });
+});
+
+describe("resolveTaskMedia and rankMediaForSelection", () => {
+  const media = [
+    { id: "m1", product_id: "p1", campaign_id: null },
+    { id: "m2", product_id: "p2", campaign_id: null },
+    { id: "m3", product_id: null, campaign_id: "c1" },
+  ];
+
+  it("inherits campaign media filtered to task product and generic media when task selection is null", () => {
+    expect(resolveTaskMedia({ product_id: "p1", selected_media_ids: null }, ["m1", "m2", "m3"], media).map((m) => m.id)).toEqual(["m1", "m3"]);
+  });
+
+  it("respects explicit empty selection on a task", () => {
+    expect(resolveTaskMedia({ product_id: "p1", selected_media_ids: [] }, ["m1", "m3"], media)).toEqual([]);
+  });
+
+  it("uses explicit task selection when provided", () => {
+    expect(resolveTaskMedia({ product_id: "p1", selected_media_ids: ["m2"] }, ["m1"], media).map((m) => m.id)).toEqual(["m2"]);
+  });
+
+  it("ranks product-linked media before campaign and unrelated media", () => {
+    expect(rankMediaForSelection([media[1]!, media[2]!, media[0]!], ["p1"], "c1").map((m) => m.id)).toEqual(["m1", "m3", "m2"]);
   });
 });
 

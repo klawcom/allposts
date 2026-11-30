@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Film, ImageIcon, Pencil, RefreshCw, Search, Trash2, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
-import { useCampaigns, useProducts, errMsg } from "@/lib/data";
+import { useCampaigns, useMedia, useProducts, errMsg } from "@/lib/data";
 import { MEDIA_CATEGORIES } from "@/lib/constants";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 
@@ -26,10 +26,7 @@ const isExternal = (p: string) => /^https?:\/\//.test(p);
 
 function MediaPage() {
   const qc = useQueryClient();
-  const { data: items, isLoading, error } = useQuery({
-    queryKey: ["media"],
-    queryFn: async () => { const { data, error } = await supabase.from("media").select("*, products(name), campaigns(name)").order("created_at", { ascending: false }); if (error) throw error; return data; },
-  });
+  const { data: items, isLoading, error } = useMedia();
   const url = useSignedUrls((items ?? []).map((m) => m.storage_path));
   const [q, setQ] = useState(""); const [cat, setCat] = useState("");
   const [editing, setEditing] = useState<Media | null>(null);

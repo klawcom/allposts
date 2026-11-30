@@ -10,10 +10,10 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 - Dashboard com dados reais; nichos; perfis do Facebook apenas para organização; produtos com preços, desconto, links, foto e status.
 - Importação de produto do Mercado Livre por link curto ou completo, com Firecrawl, leitura alternativa, IA, revisão de fotos e campos antes de salvar. O link `https://meli.la/1gupBF5` foi corrigido para usar o endereço final da página e recuperar a foto.
 - Grupos com cadastro, edição, filtros, seleção em lote, CSV e colagem de links. O botão **Encontrar grupos** pesquisa por nicho, cidade, UF e palavras-chave usando Firecrawl Search. Resultados são revisados pelo usuário; quando a visibilidade não está explícita, é obrigatório abrir o grupo e confirmar que é público. Regras e permissão comercial nunca são marcadas automaticamente.
-- Campanhas com produtos × grupos, rodízio de textos, revisão, fila com intervalos variados, prevenção de duplicidade, pausar/retomar/encerrar e usar novamente.
-- Publicação assistida: copiar texto, abrir grupo/produto/mídia e registrar o resultado humano. Não existe publicação automática no Facebook.
-- IA: gerador de 3/5/10 textos, melhoria, análise, assistente de campanha e histórico. Texto usa `openai/gpt-6.1-sol` com JSON estrito em `src/lib/ai.server.ts`.
-- Criativo para Facebook: disponível em **IA → Criativo** e no botão **Criativo** de cada produto. Usa a foto real do produto com `openai/gpt-image-2.5-sunburst`, gera imagem e legenda, recorta no navegador para exatamente **1200 × 630 px**, salva na biblioteca privada e permite copiar texto, salvar texto e baixar imagem. Não inventar dados do produto.
+- Campanhas com produtos × grupos, rodízio de textos, revisão, seleção de artes da biblioteca na campanha (`campaigns.selected_media_ids`) e por publicação (`scheduled_tasks.selected_media_ids` com herança por produto ou substituição explícita), fila com intervalos variados, prevenção de duplicidade, pausar/retomar/encerrar e usar novamente.
+- Publicação assistida: copiar texto, editar texto inline com emojis e IA, escolher/baixar artes selecionadas da publicação, abrir grupo/produto/mídia e registrar o resultado humano. Não existe publicação automática no Facebook.
+- IA e edição assistida: gerador de 3/5/10 textos com CTA e link logo na primeira linha, emojis e urgência honesta (`formatVariationPost` e `defaultPostText`), melhoria, análise, assistente de campanha e histórico. Campos de edição em produtos, importação do Mercado Livre, grupos, perfis, campanhas, textos de post, publicações e criativos possuem barra com seletor de emojis e botão de IA (`src/components/common/text-assist.tsx`) com opção de desfazer. Texto usa `openai/gpt-6.1-sol` com JSON estrito em `src/lib/ai.server.ts`.
+- Criativo para Facebook: disponível em **IA → Criativo** e no botão **Criativo** de cada produto. Usa a foto real do produto com `openai/gpt-image-2.5-sunburst`, temas visuais por nicho com seleção automática ou manual (`resolveCreativeTheme` em `src/lib/creative.ts`), gera imagem e legenda editável (com CTA + link na 1ª linha, emojis e urgência honesta), recorta no navegador para exatamente **1200 × 630 px**, salva na biblioteca privada e permite copiar texto, editar com emojis/IA, salvar texto e baixar imagem. Não inventar dados do produto.
 - Mídia privada com URLs assinadas, calendário, relatórios com métricas manuais identificadas, configurações e diagnóstico.
 
 ## Regras que não podem ser quebradas
@@ -31,7 +31,7 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 
 ## Verificações já realizadas
 
-- 25 testes automáticos passando em 8 arquivos, incluindo filtros de grupos e o recorte exato de 1200 × 630.
+- 40 testes automáticos passando em 9 arquivos (`bunx vitest run --maxWorkers=2`), além de checagem TypeScript (`bunx tsc -b --noEmit`) e build de produção (`bun run build`), cobrindo copy com CTA e link na 1ª linha, inserção de emojis no cursor/FormData, herança e substituição de artes (`selected_media_ids`), temas de criativos por nicho, filtros de grupos e recorte exato de 1200 × 630.
 - Busca real por “Ofertas e promoções”: encontrou um grupo público, salvou, leu na lista e o registro de teste foi removido.
 - Criativo real da Creatina Dark Lab 300 g: imagem 1200 × 630 conferida, texto gerado, arquivo salvo e lido na Biblioteca de mídia; a arte quadrada do teste anterior foi removida.
 - Busca de grupos e criativo verificados a 390 px sem rolagem lateral e sem erros de console.
@@ -39,18 +39,19 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 
 ## Próximos passos, em ordem
 
-1. Publicar o app e confirmar cadastro/recuperação de e-mail e login real com Google, Microsoft e Apple na URL publicada.
-2. Testar a descoberta de grupos com outros nichos e cidades. Se os resultados forem fracos, melhorar consultas e filtros sem inventar grupos nem confirmar visibilidade automaticamente. Firecrawl Search retorna candidatos; a leitura direta de páginas do Facebook pode ser recusada.
-3. Avaliar com o dono outras dimensões de criativo somente se solicitado. Hoje o padrão obrigatório é 1200 × 630 px.
-4. Opcional: copiar fotos externas importadas para o bucket privado `media` para reduzir dependência de URLs externas.
-5. Opcional: permitir escolher mídias específicas ao gerar cada item da fila.
+1. Publicar o app em URL própria e confirmar cadastro/recuperação de e-mail e login real com Google, Microsoft e Apple na URL publicada.
+2. No navegador (inclusive a 390 px), validar visualmente a seleção de artes na campanha e na publicação assistida, a barra de emojis + IA nos formulários e a geração de criativos com diferentes temas por nicho.
+3. Testar a descoberta de grupos com outros nichos e cidades. Se os resultados forem fracos, melhorar consultas e filtros sem inventar grupos nem confirmar visibilidade automaticamente. Firecrawl Search retorna candidatos; a leitura direta de páginas do Facebook pode ser recusada.
+4. Avaliar com o dono outras dimensões de criativo somente se solicitado. Hoje o padrão obrigatório é 1200 × 630 px.
+5. Opcional: copiar fotos externas importadas para o bucket privado `media` para reduzir dependência de URLs externas.
 6. Relatórios oficiais do Mercado Livre somente quando houver integração autorizada; manter separados dos dados manuais.
 7. Notificações por e-mail ou PWA somente se o dono pedir.
 
 ## Como continuar e testar
 
+- Antes de editar localmente, execute `git pull origin main` para trazer mudanças feitas no Lovable; ao concluir e testar, faça commit e `git push origin main` sem reescrever histórico (`--force`, `rebase`, `amend`, `squash`), mantendo local, GitHub e Lovable sempre sincronizados.
 - Consulte `roadmap.md` e conclua primeiro as pendências ainda abertas.
-- Execute `bunx vitest run --maxWorkers=2` e `oj typecheck -b --noEmit` após mudanças.
+- Execute `bunx vitest run --maxWorkers=2`, `bunx tsc -b --noEmit` e `bun run build` após mudanças.
 - Para regras novas, crie testes pequenos em `src/test/` com valores concretos.
-- Teste o fluxo real com sessão: produto → grupo → campanha → fila → publicação assistida → relatório. Para os recursos novos: buscar grupo → revisar visibilidade → salvar → reler na lista; produto com foto → gerar criativo → conferir 1200 × 630 → abrir na biblioteca → copiar/baixar.
-- Atualize `src/lib/test-report.ts`, `roadmap.md` e este arquivo antes de encerrar ou quando os créditos estiverem perto do limite.
+- Teste o fluxo real com sessão: produto → grupo → campanha (escolhendo artes) → fila → publicação assistida (editando texto/emojis e escolhendo/baixando artes) → relatório. Para os recursos novos: buscar grupo → revisar visibilidade → salvar → reler na lista; produto com foto → gerar criativo escolhendo tema por nicho → conferir 1200 × 630 → abrir na biblioteca → copiar/baixar.
+- Atualize `src/lib/test-report.ts`, `roadmap.md` e este arquivo antes de encerrar ou quando os créditos estiverem perto do limite. Sempre mantenha tudo sincronizado com github e lovable.

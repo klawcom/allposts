@@ -3,6 +3,7 @@ import { editImage, GatewayError } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
+import { buildCreativeImagePrompt, resolveCreativeTheme } from "./creative";
 
 const IMAGE_MODEL = "openai/gpt-image-2.5-sunburst" as const;
 const creativeSchema = {
@@ -50,27 +51,27 @@ export const generateCreative = createServerFn({ method: "POST" })
     productId: z.string().uuid(),
     niche: z.string().trim().max(80).optional(),
     tone: z.enum(["informativo", "descontraído", "premium", "urgente, mas honesto"]).optional(),
+    themeId: z.string().trim().max(40).optional(),
   }).parse(data))
   .handler(async ({ data, context }) => {
     const { data: product, error } = await context.supabase.from("products").select("*, niches(name)").eq("id", data.productId).single();
     if (error || !product) throw new Error("Produto não encontrado.");
     if (!product.image_url) throw new Error("Cadastre uma imagem principal no produto antes de gerar o criativo.");
-    const facts = productFacts({ ...product, niche: product.niches?.name });
+    const facts = productFacts({ ...product, affiliate_url: product.affiliate_url ?? product.product_url, niche: product.niches?.name });
     const audience = data.niche || product.niches?.name || product.category || "público geral";
+    const theme = resolveCreativeTheme(audience, data.themeId);
     const text = await aiJson<CreativeText>("facebook_creative", creativeSchema, `Crie o texto de um anúncio para postagem orgânica no feed do Facebook.
 Público/nicho: ${audience}. Tom: ${data.tone ?? "informativo"}.
 headline: frase curta de no máximo 8 palavras para aparecer na imagem, sem preço, desconto ou logotipo.
-caption: texto completo pronto para copiar e postar, com chamada para ação, preço e link de afiliado somente se estiverem nos dados, e a indicação #publi quando houver link de afiliado.
+caption: texto completo pronto para copiar e postar, seguindo esta estrutura:
+- Primeira linha obrigatória: CTA persuasiva com emoji + o link exato de afiliado logo no início (somente se houver link nos dados).
+- Corpo: benefícios reais, preço e desconto somente se estiverem nos dados, emojis equilibrados e urgência honesta (ex.: preço e disponibilidade sujeitos a mudança sem inventar estoque, prazo ou condição falsa).
+- Fechamento: reforço da chamada para ação e a indicação #publi quando houver link de afiliado.
 Use somente os fatos abaixo, sem inventar benefícios, avaliações ou condições.
 
 ${facts}`);
     const source = await productImage(product.image_url, context.supabase);
-    const prompt = `Crie uma arte publicitária profissional para uma postagem orgânica no feed do Facebook, em português do Brasil, usando a foto fornecida como referência obrigatória.
-Preserve fielmente o produto, sua embalagem, cores, rótulos e proporções. Não adicione outros produtos, pessoas, avaliações, selos, logotipos ou promessas.
-Composição horizontal limpa e premium para feed do Facebook, fundo azul-marinho quase preto com detalhes em azul elétrico e ciano, boa área de respiro, produto em destaque e legibilidade no celular.
-Distribua título e produto lado a lado quando isso melhorar a leitura. Mantenha todos os elementos importantes afastados das bordas superior e inferior.
-Inclua somente este título na arte, com ortografia exata: "${text.headline}".
-Não inclua links, preços ou textos adicionais na imagem. Público: ${audience}.`;
+    const prompt = buildCreativeImagePrompt({ headline: text.headline, audience, theme });
     let result;
     try {
       result = await editImage({ model: IMAGE_MODEL, image: source, prompt, size: "1200x640", quality: "medium", output_format: "png" });
@@ -80,8 +81,8 @@ Não inclua links, preços ou textos adicionais na imagem. Público: ${audience}
     const encoded = result.data?.[0]?.b64_json;
     if (!encoded) throw new Error("A IA não retornou a imagem. Tente gerar novamente.");
     await context.supabase.from("ai_generations").insert({
-      user_id: context.userId, product_id: product.id, kind: "criativo", prompt: `${audience} · ${data.tone ?? "informativo"}`,
+      user_id: context.userId, product_id: product.id, kind: "criativo", prompt: `${audience} · ${theme.label} · ${data.tone ?? "informativo"}`,
       output: text, model: `${AI_MODEL} + ${IMAGE_MODEL}`,
     });
-    return { ...text, imageBase64: encoded };
+    return { ...text, imageBase64: encoded, themeId: theme.id, themeLabel: theme.label };
   });

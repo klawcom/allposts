@@ -13,8 +13,8 @@
 - [x] Criar imagem de exatamente 1200 × 630 px e texto do anúncio com IA usando a foto e os dados reais do produto
 - [x] Salvar a regra permanente e atualizar o prompt detalhado de continuação no ANTIGRAVITY.md
 - [ ] Confirmar login Google / Microsoft / Apple e cadastro por e-mail no app publicado
-- [ ] Copy persuasiva com CTA e link na primeira linha, emojis e urgência honesta
-- [ ] Emojis e IA nos campos de edição
-- [ ] Escolher artes para campanhas e publicações
-- [ ] Temas de criativos por nicho, testes e atualização do ANTIGRAVITY
+- [x] Copy persuasiva com CTA e link na primeira linha, emojis e urgência honesta
+- [x] Emojis e IA nos campos de edição
+- [x] Escolher artes para campanhas e publicações
+- [x] Temas de criativos por nicho, testes e atualização do ANTIGRAVITY
 - [ ] Publicar o app em uma URL própria

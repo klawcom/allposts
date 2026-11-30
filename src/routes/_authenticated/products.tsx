@@ -7,13 +7,13 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
+import { AssistInput, AssistTextarea } from "@/components/common/text-assist";
 import { useNiches, useProducts, toNumber, toText, computeDiscount, errMsg } from "@/lib/data";
 import { PRODUCT_STATUS, label } from "@/lib/constants";
 import { formatBRL, formatDate } from "@/lib/format";
@@ -170,8 +170,8 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
       <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{product ? "Editar produto" : "Novo produto"}</DialogTitle></DialogHeader>
         <form id="product-form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(new FormData(e.currentTarget)); }} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nome do produto *" htmlFor="name" className="sm:col-span-2"><Input id="name" name="name" defaultValue={product?.name} required maxLength={200} /></Field>
-          <Field label="Descrição" htmlFor="description" className="sm:col-span-2"><Textarea id="description" name="description" defaultValue={product?.description ?? ""} rows={3} /></Field>
+          <Field label="Nome do produto *" htmlFor="name" className="sm:col-span-2"><AssistInput id="name" name="name" defaultValue={product?.name} required maxLength={200} /></Field>
+          <Field label="Descrição" htmlFor="description" className="sm:col-span-2"><AssistTextarea id="description" name="description" defaultValue={product?.description ?? ""} rows={3} /></Field>
           <Field label="Preço original (R$)" htmlFor="original_price"><Input id="original_price" name="original_price" inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} /></Field>
           <Field label="Preço promocional (R$)" htmlFor="promo_price" hint={discount != null ? `Desconto calculado: ${discount}%` : undefined}><Input id="promo_price" name="promo_price" inputMode="decimal" value={promo} onChange={(e) => setPromo(e.target.value)} /></Field>
           <Field label="URL do produto" htmlFor="product_url"><Input id="product_url" name="product_url" type="url" defaultValue={product?.product_url ?? ""} placeholder="https://produto.mercadolivre.com.br/..." /></Field>
@@ -182,7 +182,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
               <option value="">Sem nicho</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
             </select>
           </Field>
-          <Field label="Características e benefícios" htmlFor="features" className="sm:col-span-2" hint="Um item por linha. A IA usa apenas estas informações."><Textarea id="features" name="features" defaultValue={product?.features ?? ""} rows={3} /></Field>
+          <Field label="Características e benefícios" htmlFor="features" className="sm:col-span-2" hint="Um item por linha. A IA usa apenas estas informações."><AssistTextarea id="features" name="features" defaultValue={product?.features ?? ""} rows={3} /></Field>
           <Field label="Imagem principal" htmlFor="image" hint="JPG, PNG ou WebP até 50 MB">
             <Input id="image" type="file" accept="image/*" onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
@@ -196,7 +196,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
               {Object.entries(PRODUCT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </Field>
-          <Field label="Observações" htmlFor="notes" className="sm:col-span-2"><Textarea id="notes" name="notes" defaultValue={product?.notes ?? ""} rows={2} /></Field>
+          <Field label="Observações" htmlFor="notes" className="sm:col-span-2"><AssistTextarea id="notes" name="notes" defaultValue={product?.notes ?? ""} rows={2} /></Field>
           {product && <p className="text-xs text-muted-foreground sm:col-span-2">Cadastrado em {formatDate(product.created_at)}</p>}
         </form>
         <DialogFooter>

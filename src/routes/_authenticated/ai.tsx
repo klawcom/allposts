@@ -7,14 +7,16 @@ import { Copy, Lightbulb, Loader2, Save, Sparkles, Trash2, Wand2, Megaphone, His
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader, EmptyState, Loading, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
+import { AssistTextarea } from "@/components/common/text-assist";
 import { useNiches, useProducts, useCampaigns, errMsg } from "@/lib/data";
 import { generatePosts, improveText, analyzeProduct, campaignAssistant, type Variation, type Analysis, type Plan } from "@/lib/ai.functions";
+import { formatVariationPost } from "@/lib/campaign";
+import { AI_IMPROVE_LABELS, type ImproveMode } from "@/lib/constants";
 import { formatDateTime } from "@/lib/format";
 import { CreativeStudio } from "@/components/creative-studio";
 
@@ -23,7 +25,7 @@ export const Route = createFileRoute("/_authenticated/ai")({
   component: AiPage,
 });
 
-const variationText = (v: Variation) => [v.title, "", v.body, v.benefits.length ? "\n" + v.benefits.map((b) => `✅ ${b}`).join("\n") : "", "", v.cta].join("\n").replace(/\n{3,}/g, "\n\n").trim();
+const variationText = (v: Variation, link?: string | null) => formatVariationPost(v, link);
 
 function SaveAsPost({ text, productId }: { text: string; productId?: string | undefined }) {
   const { data: campaigns = [] } = useCampaigns();
@@ -92,7 +94,7 @@ function Generator() {
       <div className="grid gap-4 md:grid-cols-2">
         {gen.data?.variations.map((v, i) => (
           <Card key={i}><CardHeader className="pb-2"><CardTitle className="text-base">Versão {i + 1}: {v.title}</CardTitle></CardHeader>
-            <CardContent className="space-y-3"><pre className="whitespace-pre-wrap font-sans text-sm">{variationText(v)}</pre><SaveAsPost text={variationText(v)} productId={productId} /></CardContent></Card>
+            <CardContent className="space-y-3"><pre className="whitespace-pre-wrap font-sans text-sm">{variationText(v, gen.data?.link)}</pre><SaveAsPost text={variationText(v, gen.data?.link)} productId={productId} /></CardContent></Card>
         ))}
       </div>
     </div>
@@ -101,14 +103,14 @@ function Generator() {
 
 function Improver() {
   const fn = useServerFn(improveText);
-  const [text, setText] = useState(""); const [mode, setMode] = useState<"reescrever" | "corrigir" | "persuasivo" | "objetivo" | "reduzir" | "titulos" | "cta">("persuasivo");
+  const [text, setText] = useState(""); const [mode, setMode] = useState<ImproveMode>("persuasivo");
   const run = useMutation({ mutationFn: () => fn({ data: { text, mode } }), onError: (e) => toast.error(errMsg(e)) });
   return (
     <div className="space-y-4">
-      <Textarea aria-label="Seu texto" rows={7} placeholder="Cole aqui o seu texto..." value={text} onChange={(e) => setText(e.target.value)} />
+      <AssistTextarea aria-label="Seu texto" rows={7} placeholder="Cole aqui o seu texto..." value={text} onChange={(e) => setText(e.target.value)} onValueChange={setText} />
       <div className="flex flex-wrap gap-2">
-        <select aria-label="Tipo de melhoria" className={selectClass + " w-60"} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-          <option value="reescrever">Reescrever</option><option value="corrigir">Correção gramatical</option><option value="persuasivo">Mais persuasivo</option><option value="objetivo">Mais objetivo</option><option value="reduzir">Reduzir tamanho</option><option value="titulos">Criar títulos</option><option value="cta">Criar chamadas para ação</option>
+        <select aria-label="Tipo de melhoria" className={selectClass + " w-60"} value={mode} onChange={(e) => setMode(e.target.value as ImproveMode)}>
+          {(Object.entries(AI_IMPROVE_LABELS) as [ImproveMode, string][]).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <Button disabled={text.trim().length < 5 || run.isPending} onClick={() => run.mutate()}>{run.isPending ? <Loader2 className="animate-spin" /> : <Wand2 />}Melhorar</Button>
       </div>
@@ -151,7 +153,7 @@ function Assistant() {
   const run = useMutation({ mutationFn: () => fn({ data: { goal } }), onError: (e) => toast.error(errMsg(e)) });
   return (
     <div className="space-y-4">
-      <Textarea aria-label="Objetivo da campanha" rows={3} placeholder="Ex.: divulgar ofertas de eletrônicos nesta semana nos melhores grupos" value={goal} onChange={(e) => setGoal(e.target.value)} />
+      <AssistTextarea aria-label="Objetivo da campanha" rows={3} placeholder="Ex.: divulgar ofertas de eletrônicos nesta semana nos melhores grupos" value={goal} onChange={(e) => setGoal(e.target.value)} onValueChange={setGoal} showEmoji={false} aiModes={["reescrever", "corrigir", "objetivo"]} />
       <Button disabled={goal.trim().length < 3 || run.isPending} onClick={() => run.mutate()}>{run.isPending ? <Loader2 className="animate-spin" /> : <Megaphone />}Montar plano</Button>
       {run.data && <PlanView p={run.data} />}
     </div>
@@ -183,7 +185,7 @@ function HistoryList() {
   });
   const textsOf = (o: Json, kind: string): string[] => {
     const obj = o as Record<string, unknown>;
-    if (kind === "variacoes" && Array.isArray(obj["variations"])) return (obj["variations"] as Variation[]).map(variationText);
+    if (kind === "variacoes" && Array.isArray(obj["variations"])) return (obj["variations"] as Variation[]).map((v) => variationText(v));
     if (typeof obj["result"] === "string") return [obj["result"] as string];
     return [JSON.stringify(o, null, 2)];
   };

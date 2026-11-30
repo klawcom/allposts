@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field } from "@/components/common/form-fields";
+import { AssistInput, AssistTextarea } from "@/components/common/text-assist";
 import { importFromMercadoLivre, type ImportedProduct } from "@/lib/ai.functions";
 import { useNiches, computeDiscount, toNumber, errMsg } from "@/lib/data";
 
@@ -80,9 +81,9 @@ export function MlImportDialog({ onClose }: { onClose: () => void }) {
                 </div>
               </div>
             )}
-            <Field label="Nome" htmlFor="ml-name" className="sm:col-span-2"><Input id="ml-name" value={draft.name} onChange={(e) => set("name", e.target.value)} /></Field>
-            <Field label="Descrição" htmlFor="ml-desc" className="sm:col-span-2"><Textarea id="ml-desc" rows={4} value={draft.description} onChange={(e) => set("description", e.target.value)} /></Field>
-            <Field label="Características (uma por linha)" htmlFor="ml-feat" className="sm:col-span-2"><Textarea id="ml-feat" rows={4} value={draft.features.join("\n")} onChange={(e) => set("features", e.target.value.split("\n"))} /></Field>
+            <Field label="Nome" htmlFor="ml-name" className="sm:col-span-2"><AssistInput id="ml-name" value={draft.name} onChange={(e) => set("name", e.target.value)} onValueChange={(v) => set("name", v)} /></Field>
+            <Field label="Descrição" htmlFor="ml-desc" className="sm:col-span-2"><AssistTextarea id="ml-desc" rows={4} value={draft.description} onChange={(e) => set("description", e.target.value)} onValueChange={(v) => set("description", v)} /></Field>
+            <Field label="Características (uma por linha)" htmlFor="ml-feat" className="sm:col-span-2"><AssistTextarea id="ml-feat" rows={4} value={draft.features.join("\n")} onChange={(e) => set("features", e.target.value.split("\n"))} onValueChange={(v) => set("features", v.split("\n"))} /></Field>
             <Field label="Preço original (R$)" htmlFor="ml-o"><Input id="ml-o" inputMode="decimal" value={draft.original_price ?? ""} onChange={(e) => set("original_price", toNumber(e.target.value))} /></Field>
             <Field label="Preço promocional (R$)" htmlFor="ml-p"><Input id="ml-p" inputMode="decimal" value={draft.promo_price ?? ""} onChange={(e) => set("promo_price", toNumber(e.target.value))} /></Field>
             <Field label="Categoria" htmlFor="ml-cat"><Input id="ml-cat" value={draft.category} onChange={(e) => set("category", e.target.value)} /></Field>

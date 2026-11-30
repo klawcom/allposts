@@ -7,12 +7,12 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
+import { AssistTextarea } from "@/components/common/text-assist";
 import { useFbProfiles, useGroups, toText, errMsg } from "@/lib/data";
 import { PROFILE_STATUS, label } from "@/lib/constants";
 import { formatDateTime } from "@/lib/format";
@@ -97,10 +97,10 @@ function ProfileDialog({ profile, onClose }: { profile: Profile | null; onClose:
         <form id="profile-form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(new FormData(e.currentTarget)); }} className="grid gap-4">
           <Field label="Nome identificador *" htmlFor="p-name"><Input id="p-name" name="name" defaultValue={profile?.name} required /></Field>
           <Field label="Link do perfil (opcional)" htmlFor="p-url"><Input id="p-url" name="profile_url" type="url" defaultValue={profile?.profile_url ?? ""} /></Field>
-          <Field label="Descrição" htmlFor="p-desc"><Textarea id="p-desc" name="description" rows={2} defaultValue={profile?.description ?? ""} /></Field>
+          <Field label="Descrição" htmlFor="p-desc"><AssistTextarea id="p-desc" name="description" rows={2} defaultValue={profile?.description ?? ""} /></Field>
           <Field label="Preferências de uso" htmlFor="p-pref"><Input id="p-pref" name="usage_preferences" defaultValue={profile?.usage_preferences ?? ""} placeholder="Ex.: usar para grupos de tecnologia" /></Field>
           <Field label="Status" htmlFor="p-status"><select id="p-status" name="status" className={selectClass} defaultValue={profile?.status ?? "ativo"}>{Object.entries(PROFILE_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-          <Field label="Observações" htmlFor="p-notes"><Textarea id="p-notes" name="notes" rows={2} defaultValue={profile?.notes ?? ""} /></Field>
+          <Field label="Observações" htmlFor="p-notes"><AssistTextarea id="p-notes" name="notes" rows={2} defaultValue={profile?.notes ?? ""} /></Field>
         </form>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" form="profile-form" disabled={save.isPending}>Salvar</Button></DialogFooter>
       </DialogContent>
