@@ -35,12 +35,12 @@ const chartConfig = { total: { label: "Total", color: "var(--primary)" } } satis
 
 function Kpi({ label, value, icon: Icon }: { label: string; value: number; icon: LucideIcon }) {
   return (
-    <Card className="border-border/60 bg-card/80 transition-colors hover:border-primary/50">
-      <CardContent className="flex items-center gap-4 p-5">
+    <Card className="min-w-0 border-border/60 bg-card/80 transition-colors hover:border-primary/50">
+      <CardContent className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-accent">
           <Icon className="h-5 w-5" />
         </div>
-        <div className="min-w-0">
+        <div className="w-full min-w-0">
           <p className="text-2xl font-bold leading-none">{value.toLocaleString("pt-BR")}</p>
           <p className="mt-1 truncate text-sm text-muted-foreground">{label}</p>
         </div>
@@ -71,7 +71,7 @@ function Dashboard() {
         </Card>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi label="Produtos cadastrados" value={k.products} icon={Package} />
         <Kpi label="Grupos cadastrados" value={k.groups} icon={Users} />
         <Kpi label="Perfis configurados" value={k.profiles} icon={UserCircle} />
@@ -82,7 +82,7 @@ function Dashboard() {
         <Kpi label="Campanhas em andamento" value={k.running} icon={PlayCircle} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader><CardTitle className="text-base">Publicações por dia (14 dias)</CardTitle></CardHeader>
           <CardContent>
@@ -119,7 +119,7 @@ function Dashboard() {
         </Card>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <CardHeader><CardTitle className="text-base">Atividades recentes</CardTitle></CardHeader>
           <CardContent>
@@ -128,9 +128,9 @@ function Dashboard() {
             ) : (
               <ul className="divide-y">
                 {data.recent.map((r) => (
-                  <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <li key={r.id} className="grid grid-cols-1 gap-0.5 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
                     <span className="min-w-0 truncate">{r.products?.name ?? "Produto"} → {r.groups?.name ?? "Grupo"}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{STATUS_LABEL[r.status] ?? r.status} · {formatDateTime(r.created_at)}</span>
+                    <span className="text-xs text-muted-foreground">{STATUS_LABEL[r.status] ?? r.status} · {formatDateTime(r.created_at)}</span>
                   </li>
                 ))}
               </ul>
@@ -145,9 +145,9 @@ function Dashboard() {
             ) : (
               <ul className="divide-y">
                 {data.upcoming.map((t) => (
-                  <li key={t.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <li key={t.id} className="grid grid-cols-1 gap-0.5 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-3">
                     <span className="min-w-0 truncate">{t.products?.name ?? "Produto"} → {t.groups?.name ?? "Grupo"}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">{t.scheduled_for ? formatDateTime(t.scheduled_for) : "—"}</span>
+                    <span className="text-xs text-muted-foreground">{t.scheduled_for ? formatDateTime(t.scheduled_for) : "—"}</span>
                   </li>
                 ))}
               </ul>

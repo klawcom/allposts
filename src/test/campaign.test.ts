@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, recentlyPostedGroups, defaultPostText } from "@/lib/campaign";
+import { buildQueue, recentlyPostedGroups, defaultPostText, rotatePosts, publishedToday } from "@/lib/campaign";
 
 describe("buildQueue", () => {
   it("creates one task per product×group, spaced by the interval", () => {
@@ -33,5 +33,20 @@ describe("defaultPostText", () => {
     expect(t).toContain("(-20%)");
     expect(t).toContain("https://a.co");
     expect(t).toContain("comissão");
+  });
+});
+
+describe("random interval and rotation", () => {
+  it("spaces tasks within the min–max interval", () => {
+    const q = buildQueue(["p1"], ["g1", "g2", "g3"], new Date("2026-12-01T12:00:00Z"), { min: 10, max: 20 }, [], () => 0.5);
+    expect(q.map((t) => t.scheduled_for)).toEqual(["2026-12-01T12:00:00.000Z", "2026-12-01T12:15:00.000Z", "2026-12-01T12:30:00.000Z"]);
+  });
+  it("rotates texts of the same product across groups", () => {
+    const ids = rotatePosts([{ product_id: "p" }, { product_id: "p" }, { product_id: "p" }], [{ id: "a", product_id: "p" }, { id: "b", product_id: "p" }]);
+    expect(ids).toEqual(["a", "b", "a"]);
+  });
+  it("counts only today's published logs", () => {
+    const now = new Date(2026, 11, 1, 15);
+    expect(publishedToday([{ created_at: new Date(2026, 11, 1, 9).toISOString(), status: "publicado" }, { created_at: new Date(2026, 10, 30).toISOString(), status: "publicado" }, { created_at: new Date(2026, 11, 1, 10).toISOString(), status: "falha" }], now)).toBe(1);
   });
 });

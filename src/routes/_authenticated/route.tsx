@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppTopbar } from "@/components/layout/app-topbar";
+import { useTaskReminders } from "@/hooks/use-task-reminders";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -15,13 +16,14 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
+  useTaskReminders();
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
         <AppSidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <AppTopbar />
-          <main className="flex-1 p-4 md:p-6">
+          <main className="min-w-0 flex-1 p-3 sm:p-4 md:p-6">
             <Outlet />
           </main>
         </div>

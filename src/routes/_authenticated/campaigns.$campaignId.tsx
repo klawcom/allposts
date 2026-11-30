@@ -1,8 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, Check, ListPlus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Copy, ListPlus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { PageHeader, Loading, ErrorBox, EmptyState, ConfirmAction } from "@/comp
 import { selectClass } from "@/components/common/form-fields";
 import { CampaignDialog } from "@/components/campaign-dialog";
 import { CAMPAIGN_STATUS, TASK_STATUS, label } from "@/lib/constants";
-import { buildQueue, defaultPostText, recentlyPostedGroups } from "@/lib/campaign";
+import { buildQueue, defaultPostText, recentlyPostedGroups, rotatePosts } from "@/lib/campaign";
 import { formatBRL, formatDateTime } from "@/lib/format";
 import { errMsg } from "@/lib/data";
 
@@ -44,7 +44,7 @@ function CampaignDetail() {
   const { data, isLoading, error } = useCampaignDetail(campaignId);
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
-  const [interval, setInterval] = useState("30");
+  const [minI, setMinI] = useState("10"); const [maxI, setMaxI] = useState("20");
   const refresh = () => { for (const k of ["campaign-detail", "campaigns", "dashboard", "tasks"]) qc.invalidateQueries({ queryKey: [k] }); };
 
   const setStatus = useMutation({
@@ -58,17 +58,39 @@ function CampaignDetail() {
       const products = data.campaign.campaign_products.map((x) => x.product_id);
       const groups = data.campaign.campaign_groups.map((x) => x.group_id);
       if (!products.length || !groups.length) throw new Error("Selecione ao menos um produto e um grupo");
-      const items = buildQueue(products, groups, data.campaign.planned_at ? new Date(data.campaign.planned_at) : null, Number(interval) || 30, data.tasks);
+      const min = Math.max(0, Number(minI) || 0), max = Math.max(min, Number(maxI) || min);
+      const items = buildQueue(products, groups, data.campaign.planned_at ? new Date(data.campaign.planned_at) : new Date(), { min, max }, data.tasks);
       if (!items.length) throw new Error("Todas as combinações já estão na fila (duplicidade evitada)");
-      const postFor = (pid: string) => data.posts.find((p) => p.product_id === pid)?.id ?? null;
+      const already: Record<string, number> = {};
+      for (const t of data.tasks) if (t.product_id) already[t.product_id] = (already[t.product_id] ?? 0) + 1;
+      const postIds = rotatePosts(items, data.posts, already);
       const { error } = await supabase.from("scheduled_tasks").upsert(
-        items.map((i) => ({ ...i, campaign_id: campaignId, post_id: postFor(i.product_id) })),
+        items.map((i, n) => ({ ...i, campaign_id: campaignId, post_id: postIds[n] ?? null })),
         { onConflict: "campaign_id,product_id,group_id", ignoreDuplicates: true });
       if (error) throw error;
       if (["rascunho", "em_preparacao", "aguardando_revisao"].includes(data.campaign.status)) await supabase.from("campaigns").update({ status: "pronta" }).eq("id", campaignId);
       return items.length;
     },
     onSuccess: (n) => { toast.success(`${n} tarefa(s) adicionada(s) à fila`); refresh(); }, onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const navigate = useNavigate();
+  const reuse = useMutation({
+    mutationFn: async () => {
+      if (!data) throw new Error("Campanha não carregada");
+      const c = data.campaign;
+      const { data: copy, error } = await supabase.from("campaigns").insert({ name: `${c.name} (cópia)`, facebook_profile_id: c.facebook_profile_id, notes: c.notes, status: "rascunho" }).select("id").single();
+      if (error) throw error;
+      const ops = [
+        c.campaign_products.length ? supabase.from("campaign_products").insert(c.campaign_products.map((x) => ({ campaign_id: copy.id, product_id: x.product_id }))) : null,
+        c.campaign_groups.length ? supabase.from("campaign_groups").insert(c.campaign_groups.map((x) => ({ campaign_id: copy.id, group_id: x.group_id }))) : null,
+        data.posts.length ? supabase.from("posts").insert(data.posts.map((p) => ({ campaign_id: copy.id, product_id: p.product_id, body: p.body, title: p.title, source: p.source }))) : null,
+      ].filter(Boolean);
+      for (const r of await Promise.all(ops)) if (r?.error) throw r.error;
+      return copy.id;
+    },
+    onSuccess: (id) => { toast.success("Campanha duplicada com os mesmos textos e destinos"); refresh(); navigate({ to: "/campaigns/$campaignId", params: { campaignId: id } }); },
+    onError: (e) => toast.error(errMsg(e)),
   });
 
   const removeTask = useMutation({
@@ -99,6 +121,7 @@ function CampaignDetail() {
             {Object.entries(CAMPAIGN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />Editar</Button>
+          <Button variant="outline" onClick={() => reuse.mutate()} disabled={reuse.isPending}><Copy />Usar novamente</Button>
           {tasks.length > 0 && <Button asChild><Link to="/publications" search={{ campaign: campaignId }}><Send />Publicar</Link></Button>}
         </>} />
       <Tabs defaultValue="matrix">
@@ -119,7 +142,7 @@ function CampaignDetail() {
         </TabsContent>
 
         <TabsContent value="texts" className="mt-4 space-y-4">
-          <p className="text-sm text-muted-foreground">Cada produto usa o primeiro texto salvo para ele. Sem texto, a fila usa um texto padrão com nome, preço e link. Gere textos com IA em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link>.</p>
+          <p className="text-sm text-muted-foreground">Com vários textos salvos para um produto, eles são usados em rodízio entre os grupos. Sem texto, a fila usa um texto padrão com nome, preço e link. Gere textos com IA em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link>.</p>
           {products.map((p) => <ProductPosts key={p.id} campaignId={campaignId} product={p} posts={posts.filter((x) => x.product_id === p.id)} onChange={refresh} />)}
         </TabsContent>
 
@@ -131,9 +154,10 @@ function CampaignDetail() {
           <Card><CardContent className="grid gap-3 p-4 sm:flex sm:items-end">
             <div className="flex-1 text-sm">
               <p className="font-medium">Gerar fila de publicação assistida</p>
-              <p className="text-muted-foreground">Cria uma tarefa para cada produto em cada grupo. Combinações já existentes são ignoradas.</p>
+              <p className="text-muted-foreground">Cria uma tarefa para cada produto em cada grupo, com horários espaçados por intervalos variados e textos em rodízio. Combinações já existentes são ignoradas.</p>
             </div>
-            <label className="text-sm">Intervalo (min)<Input aria-label="Intervalo entre tarefas em minutos" className="mt-1 w-28" inputMode="numeric" value={interval} onChange={(e) => setInterval(e.target.value)} /></label>
+            <label className="text-sm">Intervalo mín. (min)<Input aria-label="Intervalo mínimo em minutos" className="mt-1 w-24" inputMode="numeric" value={minI} onChange={(e) => setMinI(e.target.value)} /></label>
+            <label className="text-sm">Intervalo máx. (min)<Input aria-label="Intervalo máximo em minutos" className="mt-1 w-24" inputMode="numeric" value={maxI} onChange={(e) => setMaxI(e.target.value)} /></label>
             <Button onClick={() => genQueue.mutate()} disabled={genQueue.isPending}><ListPlus />Gerar fila</Button>
           </CardContent></Card>
           {tasks.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma tarefa na fila ainda.</p> : (
@@ -188,7 +212,7 @@ function ProductPosts({ campaignId, product, posts, onChange }: {
           <div key={p.id} className="rounded-md border p-3">
             {editId === p.id ? <Textarea aria-label="Editar texto" rows={5} value={editText} onChange={(e) => setEditText(e.target.value)} /> : <pre className="whitespace-pre-wrap font-sans text-sm">{p.body}</pre>}
             <div className="mt-2 flex gap-1">
-              {i === 0 && <Badge>Usado na fila</Badge>}
+              <Badge variant="outline">Texto {i + 1}</Badge>
               <span className="flex-1" />
               {editId === p.id ? <><Button size="icon" variant="ghost" aria-label="Salvar" onClick={() => upd.mutate()}><Check /></Button><Button size="icon" variant="ghost" aria-label="Cancelar" onClick={() => setEditId(null)}><X /></Button></> :
                 <><Button size="icon" variant="ghost" aria-label="Editar texto" onClick={() => { setEditId(p.id); setEditText(p.body); }}><Pencil /></Button>

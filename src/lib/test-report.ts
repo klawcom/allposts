@@ -1,0 +1,38 @@
+// Updated by the developer after each test run (automated unit tests + browser end-to-end checks).
+export type TestStatus = "aprovado" | "reprovado" | "não executado";
+export const TEST_REPORT: { date: string; tests: { name: string; status: TestStatus }[]; pending: string[] } = {
+  date: "30/11/2026",
+  tests: [
+    { name: "Login: bloqueio de páginas privadas sem sessão", status: "aprovado" },
+    { name: "Login: sair da conta", status: "aprovado" },
+    { name: "Login: botões Google, Microsoft e Apple exibidos (Lovable removido)", status: "aprovado" },
+    { name: "Login: cadastro e recuperação de senha por e-mail", status: "não executado" },
+    { name: "Login social Google/Microsoft/Apple com conta real", status: "não executado" },
+    { name: "Perfis: cadastro", status: "aprovado" },
+    { name: "Nichos: criação de nicho personalizado", status: "aprovado" },
+    { name: "Produtos: cadastro com cálculo de desconto e upload de imagem", status: "aprovado" },
+    { name: "Produtos: pesquisa e filtros", status: "aprovado" },
+    { name: "Grupos: cadastro com perfil, regras verificadas e divulgação permitida", status: "aprovado" },
+    { name: "Grupos: importação colando links", status: "aprovado" },
+    { name: "Campanhas: criação com produtos e grupos", status: "aprovado" },
+    { name: "Campanhas: geração de fila e prevenção de duplicidade", status: "aprovado" },
+    { name: "Campanhas: usar novamente (duplicar)", status: "aprovado" },
+    { name: "Publicação assistida: copiar texto, registrar publicado com link, avançar fila", status: "aprovado" },
+    { name: "Publicação assistida: pausar e retomar", status: "aprovado" },
+    { name: "Relatórios: rankings e registro manual de métricas", status: "aprovado" },
+    { name: "Mídia: upload de arquivo", status: "aprovado" },
+    { name: "Calendário: abertura e visualizações", status: "aprovado" },
+    { name: "Dashboard: indicadores refletem dados reais", status: "aprovado" },
+    { name: "IA: geração de 3 variações a partir de produto cadastrado", status: "aprovado" },
+    { name: "Celular: 15 telas sem rolagem lateral e menu lateral funcional", status: "aprovado" },
+    { name: "Testes automáticos de regras (desconto, CSV, fila, rodízio, limite diário, uploads, relatórios)", status: "aprovado" },
+    { name: "Importação por link do Mercado Livre", status: "não executado" },
+    { name: "Isolamento de dados: proteção por usuário ativa em todas as 17 tabelas", status: "aprovado" },
+  ],
+  pending: [
+    "Importação por link do Mercado Livre: o Mercado Livre bloqueia leituras automáticas; requer conectar o serviço de leitura de páginas (Firecrawl).",
+    "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
+    "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança.",
+    "Relatórios oficiais do Mercado Livre exigem integração autorizada futura.",
+  ],
+};

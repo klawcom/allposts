@@ -37,7 +37,7 @@ function NichesPage() {
       if (!name) throw new Error("Informe o nome do nicho");
       if (niches?.some((n) => n.name.toLowerCase() === name.toLowerCase())) throw new Error("Já existe um nicho com esse nome");
       const { data: { user } } = await supabase.auth.getUser();
-      const { error } = await supabase.from("niches").insert({ name, user_id: user?.id });
+      const { error } = await supabase.from("niches").insert({ name, user_id: user?.id ?? null });
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Nicho criado"); invalidate(); }, onError: (e) => toast.error(errMsg(e)),

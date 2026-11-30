@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy } from "lucide-react";
+import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { Field, selectClass } from "@/components/common/form-fields";
 import { useNiches, useProducts, toNumber, toText, computeDiscount, errMsg } from "@/lib/data";
 import { PRODUCT_STATUS, label } from "@/lib/constants";
 import { formatBRL, formatDate } from "@/lib/format";
+import { MlImportDialog } from "@/components/ml-import-dialog";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/products")({
@@ -34,6 +35,7 @@ function ProductsPage() {
   const [niche, setNiche] = useState("");
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Product | null | "new">(null);
+  const [mlOpen, setMlOpen] = useState(false);
   const imgUrl = useSignedUrls((products ?? []).map((p) => p.image_url));
 
   const filtered = useMemo(() => (products ?? []).filter((p) =>
@@ -49,7 +51,7 @@ function ProductsPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Produtos" description="Cadastre e organize ofertas de afiliados do Mercado Livre."
-        actions={<Button onClick={() => setEditing("new")}><Plus />Novo produto</Button>} />
+        actions={<><Button variant="outline" onClick={() => setMlOpen(true)}><Sparkles />Importar do Mercado Livre</Button><Button onClick={() => setEditing("new")}><Plus />Novo produto</Button></>} />
       <Tabs defaultValue="cards">
         <TabsList><TabsTrigger value="cards">Produtos</TabsTrigger><TabsTrigger value="links">Links de afiliado</TabsTrigger></TabsList>
         <div className="my-4 grid gap-2 sm:grid-cols-[1fr_200px_160px]">
@@ -120,6 +122,7 @@ function ProductsPage() {
           </>
         )}
       </Tabs>
+      {mlOpen && <MlImportDialog onClose={() => setMlOpen(false)} />}
       {editing && <ProductDialog product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );

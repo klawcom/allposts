@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 
-export function Field({ label, htmlFor, children, className, hint }: { label: string; htmlFor: string; children: ReactNode; className?: string; hint?: string }) {
+export function Field({ label, htmlFor, children, className, hint }: { label: string; htmlFor: string; children: ReactNode; className?: string | undefined; hint?: string | undefined }) {
   return (
     <div className={`space-y-1.5 ${className ?? ""}`}>
       <Label htmlFor={htmlFor}>{label}</Label>
@@ -17,7 +17,7 @@ export const selectClass =
 
 /** Scrollable checkbox list used for picking several records. */
 export function CheckList({ items, selected, onChange, empty }: {
-  items: { id: string; label: string; hint?: string | null }[]; selected: string[]; onChange: (ids: string[]) => void; empty: string;
+  items: { id: string; label: string; hint?: string | null | undefined }[]; selected: string[]; onChange: (ids: string[]) => void; empty: string;
 }) {
   if (items.length === 0) return <p className="rounded-md border p-3 text-sm text-muted-foreground">{empty}</p>;
   return (

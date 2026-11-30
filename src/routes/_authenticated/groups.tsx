@@ -65,7 +65,7 @@ function GroupsPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Meus grupos" description="Cadastrar um grupo não significa ter autorização para divulgar nele. Registre a verificação das regras."
-        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar CSV</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
+        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar grupos</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_140px]">
         <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar grupos" placeholder="Pesquisar por nome..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select aria-label="Filtrar por nicho" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}><option value="">Todos os nichos</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
@@ -169,6 +169,15 @@ function GroupDialog({ group, onClose }: { group: Group | null; onClose: () => v
   );
 }
 
+/** One Facebook group link (or ID) per line → rows named after the link slug. */
+function linesToRows(text: string) {
+  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const url = /^https?:\/\//.test(l) ? l : `https://www.facebook.com/groups/${l}`;
+    const slug = url.match(/groups\/([^/?#]+)/)?.[1] ?? l;
+    return { nome: decodeURIComponent(slug).replace(/[-_.]+/g, " "), url };
+  });
+}
+
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const { data: niches = [] } = useNiches();
@@ -192,9 +201,11 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Importar grupos por CSV</DialogTitle>
+        <DialogHeader><DialogTitle>Importar grupos</DialogTitle>
           <DialogDescription>Colunas aceitas: nome (obrigatória), url, nicho, categoria, membros, descricao. Separador vírgula ou ponto e vírgula.</DialogDescription></DialogHeader>
         <Input type="file" accept=".csv,text/csv" aria-label="Arquivo CSV" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setRows(parseCsv(await f.text())); }} />
+        <p className="text-center text-xs text-muted-foreground">ou cole os links dos grupos, um por linha</p>
+        <Textarea aria-label="Links dos grupos" rows={5} placeholder={"https://www.facebook.com/groups/123\nhttps://www.facebook.com/groups/achadinhos"} onChange={(e) => setRows(linesToRows(e.target.value))} />
         {rows.length > 0 && <p className="text-sm text-muted-foreground">{rows.length} linha(s) encontradas. Exemplo: {rows[0]?.["nome"] ?? rows[0]?.["name"] ?? "—"}</p>}
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button disabled={!rows.length || imp.isPending} onClick={() => imp.mutate()}>Importar</Button></DialogFooter>
       </DialogContent>

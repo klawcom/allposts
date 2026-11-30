@@ -33,8 +33,8 @@ export function useSignedUrls(paths: (string | null | undefined)[]) {
     queryFn: async () => {
       const { data, error } = await supabase.storage.from("media").createSignedUrls(storagePaths, 3600);
       if (error) throw error;
-      return Object.fromEntries((data ?? []).map((d) => [d.path ?? "", d.signedUrl]));
+      return Object.fromEntries((data ?? []).map((d) => [d.path ?? "", d.signedUrl ?? ""]));
     },
   });
-  return (p: string | null | undefined) => (!p ? undefined : /^https?:\/\//.test(p) ? p : q.data?.[p]);
+  return (p: string | null | undefined) => (!p ? undefined : /^https?:\/\//.test(p) ? p : (q.data?.[p] ?? undefined));
 }

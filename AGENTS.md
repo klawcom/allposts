@@ -31,7 +31,15 @@ use the editor.
 
 ## Project rules (ALL POSTS)
 - Built in the 8 stages of the user's spec; track progress in roadmap.md. Why: user requires stage-by-stage delivery.
-- Signed-in pages live under src/routes/_authenticated/ (ssr:false gate); nav items in src/lib/nav.ts, items without `url` render disabled "Em breve". Why: no decorative buttons allowed.
+- Signed-in pages live under src/routes/_authenticated/ (ssr:false gate); nav items in src/lib/nav.ts. Why: one gate for all private pages.
+- Client data access uses the browser Supabase client + React Query (RLS enforces ownership); server functions only for AI/secrets, always with requireSupabaseAuth. Why: simplest secure path.
+- Pure business rules live in src/lib/{campaign,csv,report,format,data,storage}.ts with Vitest tests in src/test/. Why: testable logic.
+- Storage bucket `media` is private (workspace blocks public buckets); show files via useSignedUrls; external http URLs pass through. Why: policy constraint.
+- AI via @lovable.dev/ai-gateway with openai/gpt-6.1-sol and strict json_schema in src/lib/ai.server.ts. Why: zero-retention default model, typed output.
+- Mercado Livre import scrapes via Firecrawl when FIRECRAWL_API_KEY exists (ML blocks direct fetches). Why: anti-bot.
+- Sign-in: email/password, Google, Microsoft, Apple (Lovable removed by user). Why: user choice.
+- src/lib/test-report.ts feeds /diagnostics; update after each test run. Why: user requires a visible test report.
+- Every screen must work at 390px with no horizontal scroll (min-w-0 on grid children). Why: user operates 100% from phone.
 - Every private table has user_id default auth.uid() with owner-only RLS; niches with user_id NULL are shared defaults. Why: per-user isolation.
 - Dark-only theme defined in :root of src/styles.css (no .dark toggle). Why: brand is dark navy + electric blue from the logo.
 - Never automate Facebook posting; publishing is assisted with human confirmation. Why: user spec and Meta policies.
