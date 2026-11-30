@@ -19,6 +19,7 @@ import { Field, selectClass } from "@/components/common/form-fields";
 import { useFbProfiles, useGroups, useNiches, toNumber, toText, errMsg } from "@/lib/data";
 import { GROUP_STATUS, label } from "@/lib/constants";
 import { parseCsv } from "@/lib/csv";
+import { GroupDiscoveryDialog } from "@/components/group-discovery-dialog";
 
 export const Route = createFileRoute("/_authenticated/groups")({
   head: () => ({ meta: [{ title: "Meus grupos — ALL POSTS" }, { name: "description", content: "Grupos do Facebook organizados por nicho." }] }),
@@ -36,6 +37,7 @@ function GroupsPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<Group | null | "new">(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [discoverOpen, setDiscoverOpen] = useState(false);
 
   const filtered = useMemo(() => (groups ?? []).filter((g) =>
     (!q || g.name.toLowerCase().includes(q.toLowerCase())) && (!niche || g.niche_id === niche) &&
@@ -65,7 +67,7 @@ function GroupsPage() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Meus grupos" description="Cadastrar um grupo não significa ter autorização para divulgar nele. Registre a verificação das regras."
-        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar grupos</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
+        actions={<><Button variant="outline" onClick={() => setDiscoverOpen(true)}><Search />Encontrar grupos</Button><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar grupos</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_140px]">
         <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar grupos" placeholder="Pesquisar por nome..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select aria-label="Filtrar por nicho" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}><option value="">Todos os nichos</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
@@ -117,6 +119,7 @@ function GroupsPage() {
       <p className="mt-2 text-xs text-muted-foreground">{filtered.length} de {groups?.length ?? 0} grupos · status: {label(GROUP_STATUS, status) === "—" ? "todos" : label(GROUP_STATUS, status)}</p>
       {editing && <GroupDialog group={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
+      {discoverOpen && <GroupDiscoveryDialog onClose={() => setDiscoverOpen(false)} />}
     </div>
   );
 }

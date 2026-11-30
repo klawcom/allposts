@@ -29,6 +29,9 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Importação do Mercado Livre: 2 links reais com IA, foto, preços e salvamento", status: "aprovado" },
     { name: "Importação do Mercado Livre: leitura alternativa e bloqueio de verificação de segurança", status: "aprovado" },
     { name: "Importação do Mercado Livre: link 1gupBF5 traz a foto e o cadastro existente foi restaurado", status: "aprovado" },
+    { name: "Grupos: descoberta por nicho/localização, revisão pública, salvamento e leitura na lista", status: "aprovado" },
+    { name: "IA: criativo com foto real e texto, salvo em exatamente 1200 × 630 na biblioteca", status: "aprovado" },
+    { name: "Celular: descoberta de grupos e criativo sem rolagem lateral a 390 px", status: "aprovado" },
     { name: "Isolamento de dados: proteção por usuário ativa em todas as 17 tabelas", status: "aprovado" },
   ],
   pending: [

@@ -1,36 +1,56 @@
-# Guia de continuidade — ALL POSTS (para Antigravity ou outro ambiente)
+# Prompt de continuidade — ALL POSTS (Antigravity)
 
-Você vai continuar o desenvolvimento do ALL POSTS. Leia `README.md`, `AGENTS.md` e `roadmap.md` antes de mudar qualquer coisa. O dono do projeto não é desenvolvedor: tome as decisões técnicas, mantenha o app funcionando a cada passo e explique resultados em linguagem simples, em português.
+Você vai continuar o desenvolvimento do ALL POSTS sem refazer o que já funciona. O dono do projeto não é desenvolvedor: tome as decisões técnicas, preserve o app funcionando e explique resultados em português simples. Antes de qualquer alteração, leia `README.md`, `AGENTS.md`, `roadmap.md`, `src/lib/test-report.ts` e as regras de memória do projeto. Ao terminar cada mudança, atualize testes, `src/lib/test-report.ts`, `roadmap.md` e este prompt.
 
 ## Estado atual (30/11/2026)
-Todas as 8 etapas do documento original foram implementadas e testadas (ver página `/diagnostics` e `src/lib/test-report.ts`):
-- Login (e-mail/senha com recuperação, Google, Microsoft, Apple), rotas privadas em `src/routes/_authenticated/`.
-- Dashboard com dados reais; Produtos (cards, links de afiliado, upload de imagem, importação por link do Mercado Livre com IA); Grupos (filtros, seleção em lote, CSV e colar links, regras/permissão comercial); Nichos; Perfis do Facebook (somente organização).
-- Campanhas: produtos×grupos, textos por produto (rodízio), revisão com alertas (regras, frequência 24h, volume), geração de fila com intervalos aleatórios, prevenção de duplicidade, "Usar novamente".
-- Publicação assistida: fila, copiar texto, abrir grupo/produto, mídia, registrar publicado/pendente/não permitido/falha, pular, pausar/retomar/encerrar, limite diário.
-- IA (servidor): gerador 3/5/10 variações por nicho, melhoria de texto, análise de produto, assistente de campanha, histórico com reutilização e comparação.
-- Mídia (bucket privado + URLs assinadas), Calendário (mês/semana/dia, reprogramar, cancelar, lembretes in-app), Relatórios (período, rankings, métricas manuais separadas, CSV), Configurações (conta, lembretes, limite diário, exportação JSON, exclusão de dados), Diagnóstico.
 
-## Regras que NÃO podem ser quebradas
-1. Nunca publicar automaticamente no Facebook: sem extensões, bots, automação de navegador, captura de sessão ou APIs removidas. A Meta removeu a API de grupos em 22/04/2024.
-2. Nunca armazenar senhas/cookies do Facebook.
-3. A IA nunca inventa características, preços, avaliações. Prompts ficam em `src/lib/ai.server.ts`.
-4. Nunca mostrar números fictícios como reais. Métricas manuais são rotuladas como "Registrado manualmente".
-5. Toda tabela nova: `user_id uuid not null default auth.uid()`, GRANT para `authenticated`, RLS habilitado, políticas somente-dono.
-6. Segredos só no servidor (`process.env[...]` dentro de handlers). Nada de chave com prefixo `VITE_`.
-7. Tema escuro (tokens em `src/styles.css`), pt-BR, R$, datas dd/mm/aaaa. Tudo deve funcionar 100% no celular (testar em 390px de largura, sem rolagem lateral).
-8. Não editar `src/integrations/supabase/*`, `src/routeTree.gen.ts`, `.env`.
+As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tailwind, Lovable Cloud e Supabase por meio dos clientes gerados. Todas as páginas privadas ficam em `src/routes/_authenticated/`.
 
-## Pendências e próximos passos sugeridos (em ordem)
-1. **Importação do Mercado Livre:** conectar Firecrawl (secret `FIRECRAWL_API_KEY`). Sem ele, o Mercado Livre bloqueia a leitura. Testar com 3 links reais (link curto de afiliado `mercadolivre.com/sec/...`, página `/p/MLB...` e anúncio `produto.mercadolivre.com.br/MLB-...`). Ajustar `parseHtml` se fotos não vierem.
-2. **Fotos importadas:** hoje ficam como URL externa do Mercado Livre. Opcional: baixar no servidor e salvar no bucket `media`.
-3. **Login social:** validar Google/Microsoft/Apple no app publicado.
-4. **Notificações:** lembretes são in-app (enquanto o app está aberto). Opcional: e-mail via rotina agendada (rota em `src/routes/api/public/` + agendamento gerenciado).
-5. **Relatórios oficiais Mercado Livre:** quando houver API autorizada, gravar em `performance_metrics` com `source = 'oficial'` (separado de `manual`).
-6. **Mídia ao gerar fila:** permitir escolher mídias específicas por tarefa.
-7. **PWA (instalar no celular):** manifesto + ícones apenas (sem service worker), se o dono pedir.
+- Login por e-mail/senha com recuperação, Google, Microsoft e Apple. Login com Lovable foi removido.
+- Dashboard com dados reais; nichos; perfis do Facebook apenas para organização; produtos com preços, desconto, links, foto e status.
+- Importação de produto do Mercado Livre por link curto ou completo, com Firecrawl, leitura alternativa, IA, revisão de fotos e campos antes de salvar. O link `https://meli.la/1gupBF5` foi corrigido para usar o endereço final da página e recuperar a foto.
+- Grupos com cadastro, edição, filtros, seleção em lote, CSV e colagem de links. O botão **Encontrar grupos** pesquisa por nicho, cidade, UF e palavras-chave usando Firecrawl Search. Resultados são revisados pelo usuário; quando a visibilidade não está explícita, é obrigatório abrir o grupo e confirmar que é público. Regras e permissão comercial nunca são marcadas automaticamente.
+- Campanhas com produtos × grupos, rodízio de textos, revisão, fila com intervalos variados, prevenção de duplicidade, pausar/retomar/encerrar e usar novamente.
+- Publicação assistida: copiar texto, abrir grupo/produto/mídia e registrar o resultado humano. Não existe publicação automática no Facebook.
+- IA: gerador de 3/5/10 textos, melhoria, análise, assistente de campanha e histórico. Texto usa `openai/gpt-6.1-sol` com JSON estrito em `src/lib/ai.server.ts`.
+- Criativo para Facebook: disponível em **IA → Criativo** e no botão **Criativo** de cada produto. Usa a foto real do produto com `openai/gpt-image-2.5-sunburst`, gera imagem e legenda, recorta no navegador para exatamente **1200 × 630 px**, salva na biblioteca privada e permite copiar texto, salvar texto e baixar imagem. Não inventar dados do produto.
+- Mídia privada com URLs assinadas, calendário, relatórios com métricas manuais identificadas, configurações e diagnóstico.
 
-## Como testar
-- `bun run test` (Vitest, regras em `src/test/`). Adicione um teste para cada regra nova.
-- Teste ponta a ponta manual/automatizado: criar perfil → nicho → produto → grupo → campanha → gerar fila → publicar → relatório → métricas; repetir em 390px.
-- Depois de testar, atualize `src/lib/test-report.ts` (aparece em `/diagnostics`) e `roadmap.md`.
+## Regras que não podem ser quebradas
+
+1. Nunca automatizar publicação no Facebook, usar bots/extensões, capturar sessão ou contornar bloqueios. A publicação é sempre confirmada por uma pessoa.
+2. Nunca armazenar senhas ou cookies do Facebook. A descoberta consulta somente resultados públicos da web; não acessa grupos privados.
+3. A IA usa somente dados cadastrados e nunca inventa características, preços, avaliações, estoque ou garantias.
+4. Não mostrar dados fictícios como reais. Métricas manuais ficam identificadas como “Registrado manualmente”.
+5. Toda tabela privada nova precisa de `user_id uuid not null default auth.uid()`, RLS, políticas somente-dono e GRANT adequado.
+6. Segredos somente no servidor, lidos com `process.env[...]` dentro do handler. Nunca expor chaves no navegador.
+7. Manter pt-BR, R$, datas brasileiras e tema azul-marinho/azul elétrico definido por tokens.
+8. Tudo deve funcionar no celular: testar a 390 px, sem rolagem horizontal, inclusive formulários, resultados e criativos.
+9. Não editar arquivos gerados de `src/integrations/supabase/`, `src/routeTree.gen.ts` ou `.env`.
+10. Antes de os créditos acabarem, sempre atualize este arquivo com um prompt detalhado suficiente para outra sessão continuar sem perder contexto.
+
+## Verificações já realizadas
+
+- 25 testes automáticos passando em 8 arquivos, incluindo filtros de grupos e o recorte exato de 1200 × 630.
+- Busca real por “Ofertas e promoções”: encontrou um grupo público, salvou, leu na lista e o registro de teste foi removido.
+- Criativo real da Creatina Dark Lab 300 g: imagem 1200 × 630 conferida, texto gerado, arquivo salvo e lido na Biblioteca de mídia; a arte quadrada do teste anterior foi removida.
+- Busca de grupos e criativo verificados a 390 px sem rolagem lateral e sem erros de console.
+- Importação do Mercado Livre testada com links reais e fotos.
+
+## Próximos passos, em ordem
+
+1. Publicar o app e confirmar cadastro/recuperação de e-mail e login real com Google, Microsoft e Apple na URL publicada.
+2. Testar a descoberta de grupos com outros nichos e cidades. Se os resultados forem fracos, melhorar consultas e filtros sem inventar grupos nem confirmar visibilidade automaticamente. Firecrawl Search retorna candidatos; a leitura direta de páginas do Facebook pode ser recusada.
+3. Avaliar com o dono outras dimensões de criativo somente se solicitado. Hoje o padrão obrigatório é 1200 × 630 px.
+4. Opcional: copiar fotos externas importadas para o bucket privado `media` para reduzir dependência de URLs externas.
+5. Opcional: permitir escolher mídias específicas ao gerar cada item da fila.
+6. Relatórios oficiais do Mercado Livre somente quando houver integração autorizada; manter separados dos dados manuais.
+7. Notificações por e-mail ou PWA somente se o dono pedir.
+
+## Como continuar e testar
+
+- Consulte `roadmap.md` e conclua primeiro as pendências ainda abertas.
+- Execute `bunx vitest run --maxWorkers=2` e `oj typecheck -b --noEmit` após mudanças.
+- Para regras novas, crie testes pequenos em `src/test/` com valores concretos.
+- Teste o fluxo real com sessão: produto → grupo → campanha → fila → publicação assistida → relatório. Para os recursos novos: buscar grupo → revisar visibilidade → salvar → reler na lista; produto com foto → gerar criativo → conferir 1200 × 630 → abrir na biblioteca → copiar/baixar.
+- Atualize `src/lib/test-report.ts`, `roadmap.md` e este arquivo antes de encerrar ou quando os créditos estiverem perto do limite.

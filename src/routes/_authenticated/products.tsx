@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy, Sparkles } from "lucide-react";
+import { ExternalLink, Link2, Package, Pencil, Plus, Search, Trash2, Copy, Sparkles, ImagePlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { useNiches, useProducts, toNumber, toText, computeDiscount, errMsg } fro
 import { PRODUCT_STATUS, label } from "@/lib/constants";
 import { formatBRL, formatDate } from "@/lib/format";
 import { MlImportDialog } from "@/components/ml-import-dialog";
+import { CreativeStudio } from "@/components/creative-studio";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/products")({
@@ -36,6 +37,7 @@ function ProductsPage() {
   const [status, setStatus] = useState("");
   const [editing, setEditing] = useState<Product | null | "new">(null);
   const [mlOpen, setMlOpen] = useState(false);
+  const [creativeId, setCreativeId] = useState("");
   const imgUrl = useSignedUrls((products ?? []).map((p) => p.image_url));
 
   const filtered = useMemo(() => (products ?? []).filter((p) =>
@@ -91,6 +93,7 @@ function ProductsPage() {
                       </div>
                       <div className="flex gap-1 pt-1">
                         <Button size="sm" variant="outline" onClick={() => setEditing(p)}><Pencil />Editar</Button>
+                        <Button size="sm" variant="secondary" onClick={() => setCreativeId(p.id)}><ImagePlus />Criativo</Button>
                         {p.product_url && <Button size="icon" variant="ghost" asChild aria-label="Abrir produto"><a href={p.product_url} target="_blank" rel="noreferrer"><ExternalLink /></a></Button>}
                         <ConfirmAction title="Excluir produto?" description={`"${p.name}" será removido permanentemente.`} onConfirm={() => del.mutate(p.id)}
                           trigger={<Button size="icon" variant="ghost" aria-label="Excluir produto" className="ml-auto text-destructive"><Trash2 /></Button>} />
@@ -123,6 +126,7 @@ function ProductsPage() {
         )}
       </Tabs>
       {mlOpen && <MlImportDialog onClose={() => setMlOpen(false)} />}
+      {creativeId && <Dialog open onOpenChange={(open) => !open && setCreativeId("")}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>Criativo para Facebook</DialogTitle></DialogHeader><CreativeStudio key={creativeId} fixedProductId={creativeId} /></DialogContent></Dialog>}
       {editing && <ProductDialog product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );

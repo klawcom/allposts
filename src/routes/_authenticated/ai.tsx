@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Copy, Lightbulb, Loader2, Save, Sparkles, Trash2, Wand2, Megaphone, History } from "lucide-react";
+import { Copy, Lightbulb, Loader2, Save, Sparkles, Trash2, Wand2, Megaphone, History, ImagePlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Field, selectClass } from "@/components/common/form-fields";
 import { useNiches, useProducts, useCampaigns, errMsg } from "@/lib/data";
 import { generatePosts, improveText, analyzeProduct, campaignAssistant, type Variation, type Analysis, type Plan } from "@/lib/ai.functions";
 import { formatDateTime } from "@/lib/format";
+import { CreativeStudio } from "@/components/creative-studio";
 
 export const Route = createFileRoute("/_authenticated/ai")({
   head: () => ({ meta: [{ title: "Inteligência Artificial — ALL POSTS" }, { name: "description", content: "Gerador de publicações, variações e análises com IA." }] }),
@@ -57,12 +58,14 @@ function AiPage() {
           <TabsTrigger value="improve"><Wand2 className="mr-1 h-4 w-4" />Melhorar texto</TabsTrigger>
           <TabsTrigger value="analyze"><Lightbulb className="mr-1 h-4 w-4" />Análise</TabsTrigger>
           <TabsTrigger value="assistant"><Megaphone className="mr-1 h-4 w-4" />Assistente</TabsTrigger>
+          <TabsTrigger value="creative"><ImagePlus className="mr-1 h-4 w-4" />Criativo</TabsTrigger>
           <TabsTrigger value="history"><History className="mr-1 h-4 w-4" />Histórico</TabsTrigger>
         </TabsList>
         <TabsContent value="gen" className="mt-4"><Generator /></TabsContent>
         <TabsContent value="improve" className="mt-4"><Improver /></TabsContent>
         <TabsContent value="analyze" className="mt-4"><Analyzer /></TabsContent>
         <TabsContent value="assistant" className="mt-4"><Assistant /></TabsContent>
+        <TabsContent value="creative" className="mt-4"><CreativeStudio /></TabsContent>
         <TabsContent value="history" className="mt-4"><HistoryList /></TabsContent>
       </Tabs>
     </div>
@@ -165,7 +168,7 @@ function PlanView({ p }: { p: Plan }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { variacoes: "Variações", analise: "Análise", assistente: "Assistente", importacao_ml: "Importação Mercado Livre" };
+const KIND_LABEL: Record<string, string> = { variacoes: "Variações", analise: "Análise", assistente: "Assistente", importacao_ml: "Importação Mercado Livre", criativo: "Criativo" };
 
 function HistoryList() {
   const qc = useQueryClient();
