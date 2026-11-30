@@ -17,12 +17,13 @@ import { AssistInput, AssistTextarea } from "@/components/common/text-assist";
 import { useNiches, useProducts, toNumber, toText, computeDiscount, errMsg } from "@/lib/data";
 import { PRODUCT_STATUS, label } from "@/lib/constants";
 import { formatBRL, formatDate } from "@/lib/format";
-import { MlImportDialog } from "@/components/ml-import-dialog";
+import { ProductImportDialog } from "@/components/product-import-dialog";
 import { CreativeStudio } from "@/components/creative-studio";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
+import { MARKETPLACE_LIST, detectProductMarketplace, getMarketplaceInfo } from "@/lib/marketplace";
 
 export const Route = createFileRoute("/_authenticated/products")({
-  head: () => ({ meta: [{ title: "Produtos — ALL POSTS" }, { name: "description", content: "Produtos de afiliados do Mercado Livre." }] }),
+  head: () => ({ meta: [{ title: "Produtos — ALL POSTS" }, { name: "description", content: "Produtos de afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu)." }] }),
   component: ProductsPage,
 });
 
@@ -35,14 +36,26 @@ function ProductsPage() {
   const [q, setQ] = useState("");
   const [niche, setNiche] = useState("");
   const [status, setStatus] = useState("");
+  const [store, setStore] = useState("");
   const [editing, setEditing] = useState<Product | null | "new">(null);
-  const [mlOpen, setMlOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [creativeId, setCreativeId] = useState("");
   const imgUrl = useSignedUrls((products ?? []).map((p) => p.image_url));
 
-  const filtered = useMemo(() => (products ?? []).filter((p) =>
-    (!q || `${p.name} ${p.category ?? ""} ${p.description ?? ""}`.toLowerCase().includes(q.toLowerCase())) &&
-    (!niche || p.niche_id === niche) && (!status || p.status === status)), [products, q, niche, status]);
+  const filtered = useMemo(
+    () =>
+      (products ?? []).filter((p) => {
+        const market = detectProductMarketplace(p);
+        const matchesStore = !store || (store === "other" ? market === null : market === store);
+        return (
+          matchesStore &&
+          (!q || `${p.name} ${p.category ?? ""} ${p.description ?? ""}`.toLowerCase().includes(q.toLowerCase())) &&
+          (!niche || p.niche_id === niche) &&
+          (!status || p.status === status)
+        );
+      }),
+    [products, q, niche, status, store],
+  );
 
   const del = useMutation({
     mutationFn: async (id: string) => { const { error } = await supabase.from("products").delete().eq("id", id); if (error) throw error; },
@@ -52,12 +65,17 @@ function ProductsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Produtos" description="Cadastre e organize ofertas de afiliados do Mercado Livre."
-        actions={<><Button variant="outline" onClick={() => setMlOpen(true)}><Sparkles />Importar do Mercado Livre</Button><Button onClick={() => setEditing("new")}><Plus />Novo produto</Button></>} />
+      <PageHeader title="Produtos" description="Cadastre e organize ofertas de afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu)."
+        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Sparkles />Importar por link</Button><Button onClick={() => setEditing("new")}><Plus />Novo produto</Button></>} />
       <Tabs defaultValue="cards">
         <TabsList><TabsTrigger value="cards">Produtos</TabsTrigger><TabsTrigger value="links">Links de afiliado</TabsTrigger></TabsList>
-        <div className="my-4 grid gap-2 sm:grid-cols-[1fr_200px_160px]">
-          <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar produtos" placeholder="Pesquisar por nome, categoria..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="my-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_170px_170px_150px]">
+          <div className="relative min-w-0"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar produtos" placeholder="Pesquisar por nome, categoria..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <select aria-label="Filtrar por loja" className={selectClass} value={store} onChange={(e) => setStore(e.target.value)}>
+            <option value="">Todas as lojas</option>
+            {MARKETPLACE_LIST.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            <option value="other">Outras / Manual</option>
+          </select>
           <select aria-label="Filtrar por nicho" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}>
             <option value="">Todos os nichos</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
           </select>
@@ -67,20 +85,23 @@ function ProductsPage() {
         </div>
         {isLoading ? <Loading /> : error ? <ErrorBox error={error} /> : filtered.length === 0 ? (
           <EmptyState icon={Package} title={products?.length ? "Nenhum produto encontrado" : "Nenhum produto cadastrado"}
-            description={products?.length ? "Ajuste a pesquisa ou os filtros." : "Cadastre seu primeiro produto do Mercado Livre."}
+            description={products?.length ? "Ajuste a pesquisa ou os filtros." : "Importe por link ou cadastre seu primeiro produto de afiliado."}
             action={!products?.length && <Button onClick={() => setEditing("new")}><Plus />Novo produto</Button>} />
         ) : (
           <>
             <TabsContent value="cards">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {filtered.map((p) => (
-                  <Card key={p.id} className="overflow-hidden">
+                {filtered.map((p) => {
+                  const market = getMarketplaceInfo(detectProductMarketplace(p));
+                  return (
+                  <Card key={p.id} className="min-w-0 overflow-hidden">
                     <div className="aspect-square bg-muted">
                       {imgUrl(p.image_url) ? <img src={imgUrl(p.image_url)} alt={p.name} loading="lazy" className="h-full w-full object-cover" /> :
                         <div className="flex h-full items-center justify-center text-muted-foreground"><Package className="h-10 w-10" /></div>}
                     </div>
                     <CardContent className="space-y-2 p-4">
                       <div className="flex flex-wrap gap-1">
+                        {market && <Badge variant="outline" className={market.badgeClass}>{market.name}</Badge>}
                         {p.niches?.name && <Badge variant="secondary">{p.niches.name}</Badge>}
                         {p.category && <Badge variant="outline">{p.category}</Badge>}
                         {p.status !== "ativo" && <Badge variant="destructive">{label(PRODUCT_STATUS, p.status)}</Badge>}
@@ -100,15 +121,21 @@ function ProductsPage() {
                       </div>
                     </CardContent>
                   </Card>
-                ))}
+                  );
+                })}
               </div>
             </TabsContent>
             <TabsContent value="links">
               <div className="divide-y rounded-xl border">
-                {filtered.map((p) => (
+                {filtered.map((p) => {
+                  const market = getMarketplaceInfo(detectProductMarketplace(p));
+                  return (
                   <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-3">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{p.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-medium">{p.name}</p>
+                        {market && <Badge variant="outline" className={`shrink-0 text-[10px] ${market.badgeClass}`}>{market.name}</Badge>}
+                      </div>
                       <p className="truncate text-xs text-muted-foreground">{p.affiliate_url ?? "Sem link de afiliado"}</p>
                     </div>
                     <div className="flex gap-1">
@@ -119,13 +146,14 @@ function ProductsPage() {
                       <Button size="icon" variant="ghost" aria-label="Editar produto" onClick={() => setEditing(p)}><Pencil /></Button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </TabsContent>
           </>
         )}
       </Tabs>
-      {mlOpen && <MlImportDialog onClose={() => setMlOpen(false)} />}
+      {importOpen && <ProductImportDialog onClose={() => setImportOpen(false)} />}
       {creativeId && <Dialog open onOpenChange={(open) => !open && setCreativeId("")}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>Criativo para Facebook</DialogTitle></DialogHeader><CreativeStudio key={creativeId} fixedProductId={creativeId} /></DialogContent></Dialog>}
       {editing && <ProductDialog product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
@@ -174,7 +202,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
           <Field label="Descrição" htmlFor="description" className="sm:col-span-2"><AssistTextarea id="description" name="description" defaultValue={product?.description ?? ""} rows={3} /></Field>
           <Field label="Preço original (R$)" htmlFor="original_price"><Input id="original_price" name="original_price" inputMode="decimal" value={original} onChange={(e) => setOriginal(e.target.value)} /></Field>
           <Field label="Preço promocional (R$)" htmlFor="promo_price" hint={discount != null ? `Desconto calculado: ${discount}%` : undefined}><Input id="promo_price" name="promo_price" inputMode="decimal" value={promo} onChange={(e) => setPromo(e.target.value)} /></Field>
-          <Field label="URL do produto" htmlFor="product_url"><Input id="product_url" name="product_url" type="url" defaultValue={product?.product_url ?? ""} placeholder="https://produto.mercadolivre.com.br/..." /></Field>
+          <Field label="URL do produto" htmlFor="product_url"><Input id="product_url" name="product_url" type="url" defaultValue={product?.product_url ?? ""} placeholder="https://..." /></Field>
           <Field label="Link de afiliado" htmlFor="affiliate_url"><Input id="affiliate_url" name="affiliate_url" type="url" defaultValue={product?.affiliate_url ?? ""} /></Field>
           <Field label="Categoria" htmlFor="category"><Input id="category" name="category" defaultValue={product?.category ?? ""} /></Field>
           <Field label="Nicho" htmlFor="niche_id">

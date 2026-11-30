@@ -37,11 +37,14 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Campos de edição: inserção de emojis no cursor e preservação em FormData (testes automáticos)", status: "aprovado" },
     { name: "Seleção de artes: herança da campanha por produto, substituição e opção sem arte (testes automáticos)", status: "aprovado" },
     { name: "Criativos: temas visuais por nicho com fallback padrão e preservação do produto (testes automáticos)", status: "aprovado" },
+    { name: "Multi-afiliados: detecção de lojas, limpeza de URL canônica, parser AliExpress/Shopee/TikTok/Temu e copy adaptada (testes automáticos)", status: "aprovado" },
+    { name: "AliExpress: leitura real dos 3 links de teste (título em pt-BR, 6 fotos deduplicadas e URL limpa)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
-    "Conferência visual no navegador publicado para seleção de artes na campanha/fila e novos temas de criativos por nicho.",
+    "Conferência visual no navegador publicado para seleção de artes na campanha/fila, filtro por loja e novos temas de criativos por nicho.",
+    "Validar no app publicado com Firecrawl ativo a leitura completa de preços dos 3 links do AliExpress e testar links reais de Shopee, TikTok Shop e Temu.",
     "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança.",
-    "Relatórios oficiais do Mercado Livre exigem integração autorizada futura.",
+    "Relatórios oficiais das plataformas de afiliados exigem integração autorizada futura.",
   ],
 };

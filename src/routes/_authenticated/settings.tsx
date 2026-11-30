@@ -95,7 +95,7 @@ function SettingsPage() {
       <Card><CardHeader><CardTitle className="text-base">Integrações</CardTitle></CardHeader>
         <CardContent className="space-y-1 text-sm text-muted-foreground">
           <p>• Facebook: publicação assistida (você publica manualmente). A Meta não oferece publicação oficial em grupos por apps de terceiros.</p>
-          <p>• Mercado Livre: importação de produtos por link com leitura de página e IA. Relatórios oficiais de afiliados ainda não têm integração autorizada.</p>
+          <p>• Afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu): importação de produtos por link com leitura de página e IA (com revisão manual quando a loja bloqueia preço ou foto). Relatórios oficiais de afiliados ainda não têm integração autorizada.</p>
         </CardContent></Card>
       <Card><CardHeader><CardTitle className="text-base">Seus dados</CardTitle></CardHeader>
         <CardContent className="flex flex-wrap gap-2">

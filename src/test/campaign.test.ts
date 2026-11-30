@@ -37,6 +37,13 @@ describe("defaultPostText", () => {
     expect(t).toContain("comissão");
   });
 
+  it("adapts store urgency label for AliExpress and Shopee", () => {
+    const ali = defaultPostText({ name: "SSD 2TB", promo_price: 299, original_price: null, discount_percent: null, affiliate_url: "https://s.click.aliexpress.com/e/_c3cXFWMd", product_url: null });
+    expect(ali).toContain("no AliExpress");
+    const shopee = defaultPostText({ name: "Fone", promo_price: 59, original_price: null, discount_percent: null, affiliate_url: "https://s.shopee.com.br/abc", product_url: null });
+    expect(shopee).toContain("na Shopee");
+  });
+
   it("handles products without links safely", () => {
     const t = defaultPostText({ name: "Mouse Y", promo_price: null, original_price: 90, discount_percent: null, affiliate_url: null, product_url: null });
     expect(t.split("\n")[0]).toContain("Oferta especial");

@@ -2,7 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
-import { cleanImportedDescription, scrapeMercadoLivre } from "./ml-import.server";
+import { getMarketplaceInfo, isSupportedAffiliateUrl, type MarketplaceId } from "./marketplace";
+import { cleanImportedDescription, scrapeProduct } from "./product-import.server";
 import { AI_IMPROVE_LABELS, type ImproveMode } from "./constants";
 
 const variationSchema = {
@@ -95,35 +96,95 @@ export const campaignAssistant = createServerFn({ method: "POST" })
     return out;
   });
 
-export type ImportedProduct = { name: string; description: string; features: string[]; category: string; original_price: number | null; promo_price: number | null; images: string[]; product_url: string; suggested_niche: string };
-export const importFromMercadoLivre = createServerFn({ method: "POST" })
+export type ImportedProduct = {
+  name: string;
+  description: string;
+  features: string[];
+  category: string;
+  original_price: number | null;
+  promo_price: number | null;
+  images: string[];
+  product_url: string;
+  suggested_niche: string;
+  marketplace: MarketplaceId;
+  marketplace_name: string;
+  warning: string | null;
+};
+
+export const importProductFromUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ url: z.string().url().refine((u) => /mercadoli(vre|bre)|meli\.la|mlb|mercado\.li/i.test(u), "Informe um link do Mercado Livre") }).parse(d))
+  .inputValidator((d) =>
+    z
+      .object({
+        url: z
+          .string()
+          .trim()
+          .url("Informe um link válido começando com http:// ou https://")
+          .refine(
+            isSupportedAffiliateUrl,
+            "Informe um link do Mercado Livre, AliExpress, Shopee, TikTok Shop ou Temu",
+          ),
+      })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
-    const page = await scrapeMercadoLivre(data.url);
+    const page = await scrapeProduct(data.url);
+    const marketplace: MarketplaceId = page.marketplace ?? "mercado_livre";
+    const marketplaceInfo = getMarketplaceInfo(marketplace)!;
     const { data: niches } = await context.supabase.from("niches").select("name");
-    const schema = { type: "object", additionalProperties: false, required: ["name", "description", "features", "category", "original_price", "promo_price", "suggested_niche"], properties: {
-      name: { type: "string" }, description: { type: "string" }, features: { type: "array", items: { type: "string" } }, category: { type: "string" },
-      original_price: { type: ["number", "null"] }, promo_price: { type: ["number", "null"] }, suggested_niche: { type: "string" } } };
-    const out = await aiJson<Omit<ImportedProduct, "images" | "product_url">>("ml_product", schema,
-      `A partir do conteúdo desta página de produto do Mercado Livre, extraia e melhore os dados para divulgação:
-- name: nome claro e curto do produto, sem códigos e sem preço.
-- description: descrição atrativa em 2 a 4 frases, usando apenas fatos da página. Não inclua links nem a expressão "link de afiliado"; o link já será salvo em um campo próprio.
-- features: lista de características e benefícios reais encontrados na página.
-- category: categoria do produto.
-- original_price e promo_price: valores em reais SOMENTE se aparecerem claramente na página; caso contrário null. Se houver só um preço, use promo_price.
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      required: ["name", "description", "features", "category", "original_price", "promo_price", "suggested_niche"],
+      properties: {
+        name: { type: "string" },
+        description: { type: "string" },
+        features: { type: "array", items: { type: "string" } },
+        category: { type: "string" },
+        original_price: { type: ["number", "null"] },
+        promo_price: { type: ["number", "null"] },
+        suggested_niche: { type: "string" },
+      },
+    };
+    const out = await aiJson<Omit<ImportedProduct, "images" | "product_url" | "marketplace" | "marketplace_name" | "warning">>(
+      "imported_product",
+      schema,
+      `A partir do conteúdo desta página de produto da loja ${marketplaceInfo.name}, extraia e melhore os dados para divulgação:
+- name: nome claro e curto do produto em português, sem códigos, sem nome da loja e sem preço.
+- description: descrição atrativa em 2 a 4 frases, usando apenas fatos da página ou do título. Não inclua links nem a expressão "link de afiliado"; o link já será salvo em um campo próprio.
+- features: lista de características e benefícios reais encontrados na página (se só houver o título, extraia apenas o que estiver explícito nele ou deixe lista vazia).
+- category: categoria do produto em português.
+- original_price e promo_price: valores em reais (R$) SOMENTE se aparecerem claramente na página em BRL/R$; caso contrário null. Nunca converta moeda nem invente preço. Se houver só um preço, use promo_price.
 - suggested_niche: um destes nichos: ${(niches ?? []).map((n) => n.name).join(", ")}.
 Não invente nada.
 
+Loja: ${marketplaceInfo.name}
 Título da página: ${page.title ?? "—"}
 Descrição da página: ${page.description ?? "—"}
 Preço detectado: ${page.price ?? "—"}
+Preço original detectado: ${page.originalPrice ?? "—"}
 Conteúdo:
-${page.text}`);
+${page.text}`,
+    );
     const cleaned = { ...out, description: cleanImportedDescription(out.description) };
-    await context.supabase.from("ai_generations").insert({ user_id: context.userId, kind: "importacao_ml", prompt: data.url, output: cleaned, model: AI_MODEL });
-    return { ...cleaned, images: page.images, product_url: page.url } satisfies ImportedProduct;
+    await context.supabase.from("ai_generations").insert({
+      user_id: context.userId,
+      kind: "importacao_produto",
+      prompt: `${marketplaceInfo.name}: ${data.url}`,
+      output: cleaned,
+      model: AI_MODEL,
+    });
+    return {
+      ...cleaned,
+      images: page.images,
+      product_url: page.url,
+      marketplace,
+      marketplace_name: marketplaceInfo.name,
+      warning: page.warning ?? null,
+    } satisfies ImportedProduct;
   });
+
+export const importFromMercadoLivre = importProductFromUrl;
 
 export const aiHealth = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

@@ -42,7 +42,7 @@ function DiagnosticsPage() {
             <p className="flex items-center gap-2"><Status ok={data.db} />Banco de dados e login</p>
             <p className="flex items-center gap-2"><Status ok={data.storage} />Armazenamento de arquivos</p>
             <p className="flex items-center gap-2"><Status ok={!!data.ai?.aiKey} />Inteligência Artificial ({data.ai?.model ?? "indisponível"})</p>
-            <p className="flex items-center gap-2"><Status ok={!!data.ai?.firecrawl} warn />Leitura de páginas do Mercado Livre (Firecrawl) {!data.ai?.firecrawl && "— não conectado; a importação por link pode ser bloqueada pelo Mercado Livre"}</p>
+            <p className="flex items-center gap-2"><Status ok={!!data.ai?.firecrawl} warn />Leitura de páginas de afiliados (Firecrawl: ML, AliExpress, Shopee, TikTok Shop, Temu) {!data.ai?.firecrawl && "— não conectado; a importação por link pode sofrer bloqueios ou falta de preço nas lojas"}</p>
             <p className="flex items-center gap-2"><Status ok={false} warn />Facebook: publicação assistida (sem API oficial de grupos — por política da Meta)</p>
           </>}
         </CardContent></Card>

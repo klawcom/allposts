@@ -1,3 +1,5 @@
+import { marketplaceUrgencyLabel } from "./marketplace";
+
 export type QueueItem = { product_id: string; group_id: string; scheduled_for: string | null; position: number };
 
 /**
@@ -27,16 +29,17 @@ export function recentlyPostedGroups(logs: { group_id: string | null; created_at
 }
 
 /** Default text for a product when no saved post exists. Never invents data: only uses stored fields. */
-export function defaultPostText(p: { name: string; promo_price: number | null; original_price: number | null; discount_percent: number | null; affiliate_url: string | null; product_url: string | null }) {
+export function defaultPostText(p: { name: string; promo_price: number | null; original_price: number | null; discount_percent: number | null; affiliate_url: string | null; product_url: string | null; notes?: string | null }) {
   const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const link = p.affiliate_url ?? p.product_url;
+  const store = marketplaceUrgencyLabel(p);
   const lines = [
     link ? `⚡ Garanta sua oferta agora 👉 ${link}` : "🔥 Oferta especial para você conferir 👇",
     `🛍️ ${p.name}`,
   ];
   if (p.promo_price != null && p.original_price != null) lines.push(`💸 De ${brl(p.original_price)} por ${brl(p.promo_price)}${p.discount_percent != null ? ` (-${p.discount_percent}%)` : ""}`);
   else if (p.promo_price ?? p.original_price) lines.push(`💸 Por ${brl((p.promo_price ?? p.original_price)!)}`);
-  lines.push("⏳ Oferta sujeita a alteração de preço e disponibilidade no Mercado Livre — aproveite enquanto está ativa!");
+  lines.push(`⏳ Oferta sujeita a alteração de preço e disponibilidade ${store} — aproveite enquanto está ativa!`);
   lines.push("#publi Link de afiliado: posso receber comissão por compras.");
   return lines.join("\n");
 }

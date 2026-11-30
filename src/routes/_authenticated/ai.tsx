@@ -170,7 +170,14 @@ function PlanView({ p }: { p: Plan }) {
   );
 }
 
-const KIND_LABEL: Record<string, string> = { variacoes: "Variações", analise: "Análise", assistente: "Assistente", importacao_ml: "Importação Mercado Livre", criativo: "Criativo" };
+const KIND_LABEL: Record<string, string> = {
+  variacoes: "Variações",
+  analise: "Análise",
+  assistente: "Assistente",
+  importacao_ml: "Importação Mercado Livre",
+  importacao_produto: "Importação de produto",
+  criativo: "Criativo",
+};
 
 function HistoryList() {
   const qc = useQueryClient();
