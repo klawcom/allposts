@@ -1,21 +1,23 @@
 import {
   LayoutDashboard, Package, Users, UserCircle, Megaphone, Send, CalendarDays,
-  Image, Sparkles, BarChart3, Settings, type LucideIcon,
+  Image, Sparkles, BarChart3, Settings, Tags, Stethoscope, type LucideIcon,
 } from "lucide-react";
+import type { LinkProps } from "@tanstack/react-router";
 
-export type NavItem = { title: string; url?: "/dashboard"; icon: LucideIcon; stage: number };
+export type NavItem = { title: string; url: NonNullable<LinkProps["to"]>; icon: LucideIcon };
 
-// Items without url are planned for a later stage and render disabled ("Em breve").
 export const NAV_ITEMS: NavItem[] = [
-  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard, stage: 1 },
-  { title: "Produtos", icon: Package, stage: 2 },
-  { title: "Meus grupos", icon: Users, stage: 2 },
-  { title: "Perfis do Facebook", icon: UserCircle, stage: 2 },
-  { title: "Campanhas", icon: Megaphone, stage: 3 },
-  { title: "Publicações", icon: Send, stage: 5 },
-  { title: "Calendário", icon: CalendarDays, stage: 6 },
-  { title: "Biblioteca de mídia", icon: Image, stage: 6 },
-  { title: "Inteligência Artificial", icon: Sparkles, stage: 4 },
-  { title: "Relatórios", icon: BarChart3, stage: 7 },
-  { title: "Configurações", icon: Settings, stage: 8 },
+  { title: "Dashboard", url: "/dashboard", icon: LayoutDashboard },
+  { title: "Produtos", url: "/products", icon: Package },
+  { title: "Meus grupos", url: "/groups", icon: Users },
+  { title: "Nichos", url: "/niches", icon: Tags },
+  { title: "Perfis do Facebook", url: "/profiles", icon: UserCircle },
+  { title: "Campanhas", url: "/campaigns", icon: Megaphone },
+  { title: "Publicações", url: "/publications", icon: Send },
+  { title: "Calendário", url: "/calendar", icon: CalendarDays },
+  { title: "Biblioteca de mídia", url: "/media", icon: Image },
+  { title: "Inteligência Artificial", url: "/ai", icon: Sparkles },
+  { title: "Relatórios", url: "/reports", icon: BarChart3 },
+  { title: "Configurações", url: "/settings", icon: Settings },
+  { title: "Diagnóstico", url: "/diagnostics", icon: Stethoscope },
 ];

@@ -8,3 +8,5 @@
 - [ ] Etapa 6 — Mídia e calendário
 - [ ] Etapa 7 — Relatórios
 - [ ] Etapa 8 — Auditoria final, diagnóstico e README
+- [ ] Trocar login Lovable por Microsoft e Apple
+- [ ] Importar produto colando link do Mercado Livre (fotos + descrição + melhoria com IA)

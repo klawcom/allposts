@@ -1,0 +1,203 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState, type FormEvent } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ExternalLink, Pencil, Plus, Search, Trash2, Upload, Users, ShieldCheck, ShieldAlert } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
+import { Field, selectClass } from "@/components/common/form-fields";
+import { useFbProfiles, useGroups, useNiches, toNumber, toText, errMsg } from "@/lib/data";
+import { GROUP_STATUS, label } from "@/lib/constants";
+import { parseCsv } from "@/lib/csv";
+
+export const Route = createFileRoute("/_authenticated/groups")({
+  head: () => ({ meta: [{ title: "Meus grupos — ALL POSTS" }, { name: "description", content: "Grupos do Facebook organizados por nicho." }] }),
+  component: GroupsPage,
+});
+
+type Group = Tables<"groups"> & { niches: { name: string } | null; facebook_profiles: { name: string } | null };
+
+function GroupsPage() {
+  const { data: groups, isLoading, error } = useGroups();
+  const { data: niches = [] } = useNiches();
+  const { data: profiles = [] } = useFbProfiles();
+  const qc = useQueryClient();
+  const [q, setQ] = useState(""); const [niche, setNiche] = useState(""); const [profile, setProfile] = useState(""); const [status, setStatus] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [editing, setEditing] = useState<Group | null | "new">(null);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const filtered = useMemo(() => (groups ?? []).filter((g) =>
+    (!q || g.name.toLowerCase().includes(q.toLowerCase())) && (!niche || g.niche_id === niche) &&
+    (!profile || g.facebook_profile_id === profile) && (!status || g.status === status)), [groups, q, niche, profile, status]);
+
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["groups"] }); setSelected([]); };
+  const bulk = useMutation({
+    mutationFn: async (action: "ativo" | "inativo" | "delete") => {
+      const { error } = action === "delete" ? await supabase.from("groups").delete().in("id", selected) : await supabase.from("groups").update({ status: action }).in("id", selected);
+      if (error) throw error;
+      return action;
+    },
+    onSuccess: (a) => { toast.success(a === "delete" ? "Grupos excluídos" : "Status atualizado"); refresh(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  const toggle = useMutation({
+    mutationFn: async (g: Group) => { const { error } = await supabase.from("groups").update({ status: g.status === "ativo" ? "inativo" : "ativo" }).eq("id", g.id); if (error) throw error; },
+    onSuccess: refresh, onError: (e) => toast.error(errMsg(e)),
+  });
+  const del = useMutation({
+    mutationFn: async (id: string) => { const { error } = await supabase.from("groups").delete().eq("id", id); if (error) throw error; },
+    onSuccess: () => { toast.success("Grupo excluído"); refresh(); }, onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const allChecked = filtered.length > 0 && filtered.every((g) => selected.includes(g.id));
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Meus grupos" description="Cadastrar um grupo não significa ter autorização para divulgar nele. Registre a verificação das regras."
+        actions={<><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar CSV</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
+      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_140px]">
+        <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar grupos" placeholder="Pesquisar por nome..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <select aria-label="Filtrar por nicho" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}><option value="">Todos os nichos</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
+        <select aria-label="Filtrar por perfil" className={selectClass} value={profile} onChange={(e) => setProfile(e.target.value)}><option value="">Todos os perfis</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select aria-label="Filtrar por status" className={selectClass} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Todos os status</option>{Object.entries(GROUP_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+      </div>
+      {selected.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 p-2 text-sm">
+          <span className="px-2">{selected.length} selecionado(s)</span>
+          <Button size="sm" variant="outline" onClick={() => bulk.mutate("ativo")}>Ativar</Button>
+          <Button size="sm" variant="outline" onClick={() => bulk.mutate("inativo")}>Desativar</Button>
+          <ConfirmAction title={`Excluir ${selected.length} grupo(s)?`} onConfirm={() => bulk.mutate("delete")} trigger={<Button size="sm" variant="destructive">Excluir</Button>} />
+        </div>
+      )}
+      {isLoading ? <Loading /> : error ? <ErrorBox error={error} /> : filtered.length === 0 ? (
+        <EmptyState icon={Users} title={groups?.length ? "Nenhum grupo encontrado" : "Nenhum grupo cadastrado"} description={groups?.length ? "Ajuste os filtros." : "Adicione grupos manualmente ou importe um arquivo CSV."}
+          action={!groups?.length && <Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button>} />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border">
+          <Table>
+            <TableHeader><TableRow>
+              <TableHead className="w-10"><Checkbox aria-label="Selecionar todos" checked={allChecked} onCheckedChange={(v) => setSelected(v ? filtered.map((g) => g.id) : [])} /></TableHead>
+              <TableHead>Nome</TableHead><TableHead className="hidden md:table-cell">Nicho</TableHead><TableHead className="hidden lg:table-cell">Perfil</TableHead>
+              <TableHead className="hidden md:table-cell">Regras</TableHead><TableHead>Ativo</TableHead><TableHead className="text-right">Ações</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
+              {filtered.map((g) => (
+                <TableRow key={g.id}>
+                  <TableCell><Checkbox aria-label={`Selecionar ${g.name}`} checked={selected.includes(g.id)} onCheckedChange={(v) => setSelected(v ? [...selected, g.id] : selected.filter((s) => s !== g.id))} /></TableCell>
+                  <TableCell className="max-w-56"><p className="truncate font-medium">{g.name}</p>{g.member_count != null && <p className="text-xs text-muted-foreground">{g.member_count.toLocaleString("pt-BR")} membros</p>}</TableCell>
+                  <TableCell className="hidden md:table-cell">{g.niches?.name ?? "—"}</TableCell>
+                  <TableCell className="hidden lg:table-cell">{g.facebook_profiles?.name ?? "—"}</TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    {g.rules_verified && g.commercial_allowed ? <Badge className="gap-1"><ShieldCheck className="h-3 w-3" />Divulgação permitida</Badge> :
+                      <Badge variant="outline" className="gap-1"><ShieldAlert className="h-3 w-3" />{g.rules_verified ? "Divulgação não permitida" : "Não verificado"}</Badge>}
+                  </TableCell>
+                  <TableCell><Switch aria-label={`Ativar ${g.name}`} checked={g.status === "ativo"} onCheckedChange={() => toggle.mutate(g)} /></TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {g.url && <Button size="icon" variant="ghost" asChild aria-label="Abrir grupo"><a href={g.url} target="_blank" rel="noreferrer"><ExternalLink /></a></Button>}
+                    <Button size="icon" variant="ghost" aria-label="Editar grupo" onClick={() => setEditing(g)}><Pencil /></Button>
+                    <ConfirmAction title="Excluir grupo?" description={`"${g.name}" será removido.`} onConfirm={() => del.mutate(g.id)} trigger={<Button size="icon" variant="ghost" aria-label="Excluir grupo" className="text-destructive"><Trash2 /></Button>} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted-foreground">{filtered.length} de {groups?.length ?? 0} grupos · status: {label(GROUP_STATUS, status) === "—" ? "todos" : label(GROUP_STATUS, status)}</p>
+      {editing && <GroupDialog group={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
+    </div>
+  );
+}
+
+function GroupDialog({ group, onClose }: { group: Group | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: niches = [] } = useNiches();
+  const { data: profiles = [] } = useFbProfiles();
+  const [verified, setVerified] = useState(group?.rules_verified ?? false);
+  const [commercial, setCommercial] = useState(group?.commercial_allowed ?? false);
+  const save = useMutation({
+    mutationFn: async (f: FormData) => {
+      const name = toText(f.get("name")); if (!name) throw new Error("Informe o nome do grupo");
+      const url = toText(f.get("url")); if (url && !/^https?:\/\//.test(url)) throw new Error("A URL precisa começar com https://");
+      const row = {
+        name, url, niche_id: toText(f.get("niche_id")), category: toText(f.get("category")), description: toText(f.get("description")),
+        member_count: toNumber(f.get("member_count")), facebook_profile_id: toText(f.get("facebook_profile_id")), rules: toText(f.get("rules")),
+        post_frequency: toText(f.get("post_frequency")), recommended_times: toText(f.get("recommended_times")), notes: toText(f.get("notes")),
+        status: String(f.get("status") ?? "ativo"), rules_verified: verified, commercial_allowed: commercial,
+      };
+      const { error } = group ? await supabase.from("groups").update(row).eq("id", group.id) : await supabase.from("groups").insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success(group ? "Grupo atualizado" : "Grupo cadastrado"); qc.invalidateQueries({ queryKey: ["groups"] }); onClose(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle>{group ? "Editar grupo" : "Novo grupo"}</DialogTitle></DialogHeader>
+        <form id="group-form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(new FormData(e.currentTarget)); }} className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nome *" htmlFor="g-name" className="sm:col-span-2"><Input id="g-name" name="name" defaultValue={group?.name} required /></Field>
+          <Field label="URL do grupo" htmlFor="g-url" className="sm:col-span-2"><Input id="g-url" name="url" type="url" defaultValue={group?.url ?? ""} placeholder="https://www.facebook.com/groups/..." /></Field>
+          <Field label="Nicho" htmlFor="g-niche"><select id="g-niche" name="niche_id" className={selectClass} defaultValue={group?.niche_id ?? ""}><option value="">Sem nicho</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></Field>
+          <Field label="Categoria" htmlFor="g-cat"><Input id="g-cat" name="category" defaultValue={group?.category ?? ""} /></Field>
+          <Field label="Perfil associado" htmlFor="g-prof"><select id="g-prof" name="facebook_profile_id" className={selectClass} defaultValue={group?.facebook_profile_id ?? ""}><option value="">Nenhum</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <Field label="Membros (se conhecido)" htmlFor="g-mem"><Input id="g-mem" name="member_count" inputMode="numeric" defaultValue={group?.member_count ?? ""} /></Field>
+          <Field label="Descrição" htmlFor="g-desc" className="sm:col-span-2"><Textarea id="g-desc" name="description" rows={2} defaultValue={group?.description ?? ""} /></Field>
+          <Field label="Regras do grupo" htmlFor="g-rules" className="sm:col-span-2"><Textarea id="g-rules" name="rules" rows={3} defaultValue={group?.rules ?? ""} /></Field>
+          <Field label="Frequência permitida" htmlFor="g-freq"><Input id="g-freq" name="post_frequency" placeholder="Ex.: 1 post por dia" defaultValue={group?.post_frequency ?? ""} /></Field>
+          <Field label="Horários recomendados" htmlFor="g-times"><Input id="g-times" name="recommended_times" placeholder="Ex.: 12h, 19h" defaultValue={group?.recommended_times ?? ""} /></Field>
+          <div className="flex items-center gap-2"><Switch id="g-ver" checked={verified} onCheckedChange={setVerified} /><Label htmlFor="g-ver">Regras verificadas</Label></div>
+          <div className="flex items-center gap-2"><Switch id="g-com" checked={commercial} onCheckedChange={setCommercial} /><Label htmlFor="g-com">Divulgação comercial permitida</Label></div>
+          <Field label="Status" htmlFor="g-status"><select id="g-status" name="status" className={selectClass} defaultValue={group?.status ?? "ativo"}>{Object.entries(GROUP_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
+          <Field label="Observações" htmlFor="g-notes" className="sm:col-span-2"><Textarea id="g-notes" name="notes" rows={2} defaultValue={group?.notes ?? ""} /></Field>
+        </form>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button type="submit" form="group-form" disabled={save.isPending}>{save.isPending ? "Salvando..." : "Salvar"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: niches = [] } = useNiches();
+  const [rows, setRows] = useState<Record<string, string>[]>([]);
+  const imp = useMutation({
+    mutationFn: async () => {
+      const byName = new Map(niches.map((n) => [n.name.toLowerCase(), n.id]));
+      const data = rows.map((r) => ({
+        name: r["nome"] || r["name"] || "", url: r["url"] || null, category: r["categoria"] || r["category"] || null,
+        niche_id: byName.get((r["nicho"] || r["niche"] || "").toLowerCase()) ?? null,
+        member_count: Number(r["membros"] || r["members"]) || null, description: r["descricao"] || r["descrição"] || null,
+      })).filter((r) => r.name);
+      if (!data.length) throw new Error("Nenhuma linha válida. A coluna 'nome' é obrigatória.");
+      const { error } = await supabase.from("groups").insert(data);
+      if (error) throw error;
+      return data.length;
+    },
+    onSuccess: (n) => { toast.success(`${n} grupo(s) importado(s)`); qc.invalidateQueries({ queryKey: ["groups"] }); onClose(); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Importar grupos por CSV</DialogTitle>
+          <DialogDescription>Colunas aceitas: nome (obrigatória), url, nicho, categoria, membros, descricao. Separador vírgula ou ponto e vírgula.</DialogDescription></DialogHeader>
+        <Input type="file" accept=".csv,text/csv" aria-label="Arquivo CSV" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setRows(parseCsv(await f.text())); }} />
+        {rows.length > 0 && <p className="text-sm text-muted-foreground">{rows.length} linha(s) encontradas. Exemplo: {rows[0]?.["nome"] ?? rows[0]?.["name"] ?? "—"}</p>}
+        <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button disabled={!rows.length || imp.isPending} onClick={() => imp.mutate()}>Importar</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

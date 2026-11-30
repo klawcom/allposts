@@ -3,11 +3,11 @@ import logo from "@/assets/allposts_logo.png.asset.json";
 import { NAV_ITEMS } from "@/lib/nav";
 import {
   Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarHeader,
-  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, useSidebar,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar,
 } from "@/components/ui/sidebar";
 
 export function AppSidebar() {
-  const { state } = useSidebar();
+  const { state, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const path = useRouterState({ select: (r) => r.location.pathname });
 
@@ -25,22 +25,12 @@ export function AppSidebar() {
             <SidebarMenu>
               {NAV_ITEMS.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  {item.url ? (
-                    <SidebarMenuButton asChild isActive={path === item.url} tooltip={item.title}>
-                      <Link to={item.url}>
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  ) : (
-                    <>
-                      <SidebarMenuButton disabled tooltip={`${item.title} (em breve)`} className="opacity-50">
-                        <item.icon />
-                        <span>{item.title}</span>
-                      </SidebarMenuButton>
-                      <SidebarMenuBadge className="text-[10px] text-muted-foreground">Em breve</SidebarMenuBadge>
-                    </>
-                  )}
+                  <SidebarMenuButton asChild isActive={path === item.url || path.startsWith(`${item.url}/`)} tooltip={item.title}>
+                    <Link to={item.url} onClick={() => setOpenMobile(false)}>
+                      <item.icon />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
