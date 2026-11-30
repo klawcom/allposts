@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules (ALL POSTS)
+- Built in the 8 stages of the user's spec; track progress in roadmap.md. Why: user requires stage-by-stage delivery.
+- Signed-in pages live under src/routes/_authenticated/ (ssr:false gate); nav items in src/lib/nav.ts, items without `url` render disabled "Em breve". Why: no decorative buttons allowed.
+- Every private table has user_id default auth.uid() with owner-only RLS; niches with user_id NULL are shared defaults. Why: per-user isolation.
+- Dark-only theme defined in :root of src/styles.css (no .dark toggle). Why: brand is dark navy + electric blue from the logo.
+- Never automate Facebook posting; publishing is assisted with human confirmation. Why: user spec and Meta policies.
