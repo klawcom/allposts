@@ -61,6 +61,13 @@ export function parseHtml(html: string, url: string): ScrapedProduct {
   return { url, title: meta(html, "og:title"), description: meta(html, "og:description"), price: priceStr ? Number(priceStr) : null, originalPrice: null, images, text };
 }
 
+export function responsePageUrl(metadata: Record<string, unknown>, fallback: string) {
+  const finalUrl = metadata["url"];
+  if (typeof finalUrl === "string" && /^https?:\/\//i.test(finalUrl)) return finalUrl;
+  const sourceUrl = metadata["sourceURL"];
+  return typeof sourceUrl === "string" && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : fallback;
+}
+
 export function cleanImportedDescription(value: string) {
   return value
     .replace(/https?:\/\/\S+/gi, "")
@@ -108,15 +115,17 @@ async function scrapeFirecrawl(url: string, fcKey: string): Promise<PageScrape> 
   const json = JSON.parse(body) as { data?: { html?: string; rawHtml?: string; markdown?: string; metadata?: Record<string, unknown> } };
   const metadata = json.data?.metadata ?? {};
   const html = [json.data?.html, json.data?.rawHtml].filter(Boolean).join("\n");
-  const sourceUrl = typeof metadata["sourceURL"] === "string" ? metadata["sourceURL"] : url;
-  const parsed = parseHtml(html, sourceUrl);
+  const pageUrl = responsePageUrl(metadata, url);
+  const parsed = parseHtml(html, pageUrl);
   const md = json.data?.markdown ?? "";
   const metaTitle = typeof metadata["ogTitle"] === "string" ? metadata["ogTitle"] : null;
-  const metaImage = typeof metadata["ogImage"] === "string" ? metadata["ogImage"] : null;
+  const metaImages = ["ogImage", "og:image", "twitter:image", "image"]
+    .map((key) => metadata[key])
+    .filter((value): value is string => typeof value === "string" && /^https?:\/\//i.test(value));
   const data = {
     ...parsed,
     title: parsed.title ?? metaTitle,
-    images: [...new Set([...parsed.images, ...(metaImage ? [metaImage] : [])])].slice(0, 8),
+    images: [...new Set([...metaImages, ...parsed.images])].slice(0, 8),
     text: md.slice(0, 12000) || parsed.text,
   };
   if (isSecurityCheck(data)) throw new Error("O serviço de leitura recebeu uma verificação de segurança do Mercado Livre.");

@@ -28,6 +28,7 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Testes automáticos de regras (desconto, CSV, fila, rodízio, limite diário, uploads, relatórios)", status: "aprovado" },
     { name: "Importação do Mercado Livre: 2 links reais com IA, foto, preços e salvamento", status: "aprovado" },
     { name: "Importação do Mercado Livre: leitura alternativa e bloqueio de verificação de segurança", status: "aprovado" },
+    { name: "Importação do Mercado Livre: link 1gupBF5 traz a foto e o cadastro existente foi restaurado", status: "aprovado" },
     { name: "Isolamento de dados: proteção por usuário ativa em todas as 17 tabelas", status: "aprovado" },
   ],
   pending: [

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanImportedDescription, extractProductUrl, isSecurityCheck, parseHtml } from "@/lib/ml-import.server";
+import { cleanImportedDescription, extractProductUrl, isSecurityCheck, parseHtml, responsePageUrl } from "@/lib/ml-import.server";
 
 describe("importação do Mercado Livre", () => {
   it("lê metadados em qualquer ordem e ignora miniaturas de outros produtos", () => {
@@ -24,6 +24,14 @@ describe("importação do Mercado Livre", () => {
   it("encontra o produto principal em um link social e remove o rastreamento", () => {
     const html = `<a href="https://www.mercadolivre.com.br/creatina/up/MLBU3816760106?pdp_filters=item_id%3AMLB4487281077#oferta">Ir para produto</a>`;
     expect(extractProductUrl(html, "https://www.mercadolivre.com.br/social/lidershop")).toBe("https://www.mercadolivre.com.br/creatina/up/MLBU3816760106");
+  });
+
+  it("usa a página social final em vez do link curto para localizar o anúncio e sua foto", () => {
+    const metadata = {
+      sourceURL: "https://meli.la/1gupBF5",
+      url: "https://www.mercadolivre.com.br/social/lidershop?ref=abc",
+    };
+    expect(responsePageUrl(metadata, "https://meli.la/1gupBF5")).toBe("https://www.mercadolivre.com.br/social/lidershop?ref=abc");
   });
 
   it("não deixa links longos na descrição melhorada", () => {
