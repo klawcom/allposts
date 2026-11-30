@@ -141,6 +141,7 @@ export type Database = {
           name: string
           notes: string | null
           planned_at: string | null
+          selected_media_ids: string[]
           status: string
           updated_at: string
           user_id: string
@@ -152,6 +153,7 @@ export type Database = {
           name: string
           notes?: string | null
           planned_at?: string | null
+          selected_media_ids?: string[]
           status?: string
           updated_at?: string
           user_id?: string
@@ -163,6 +165,7 @@ export type Database = {
           name?: string
           notes?: string | null
           planned_at?: string | null
+          selected_media_ids?: string[]
           status?: string
           updated_at?: string
           user_id?: string
@@ -730,6 +733,7 @@ export type Database = {
           post_id: string | null
           product_id: string | null
           scheduled_for: string | null
+          selected_media_ids: string[] | null
           status: string
           updated_at: string
           user_id: string
@@ -743,6 +747,7 @@ export type Database = {
           post_id?: string | null
           product_id?: string | null
           scheduled_for?: string | null
+          selected_media_ids?: string[] | null
           status?: string
           updated_at?: string
           user_id?: string
@@ -756,6 +761,7 @@ export type Database = {
           post_id?: string | null
           product_id?: string | null
           scheduled_for?: string | null
+          selected_media_ids?: string[] | null
           status?: string
           updated_at?: string
           user_id?: string

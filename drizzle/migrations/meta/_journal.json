@@ -15,6 +15,13 @@
       "when": 1796017686342,
       "tag": "0001_storage_and_queue_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796024524532,
+      "tag": "0002_select_campaign_and_task_creatives",
+      "breakpoints": true
     }
   ]
 }
