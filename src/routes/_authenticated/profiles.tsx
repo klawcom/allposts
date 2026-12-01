@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -18,7 +19,8 @@ import { PROFILE_STATUS, label } from "@/lib/constants";
 import { formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/profiles")({
-  head: () => ({ meta: [{ title: "Perfis do Facebook — ALL POSTS" }, { name: "description", content: "Organizador de perfis usados nas publicações." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Perfis do Facebook — ALL POSTS", "Organizador de perfis usados nas publicações."),
   component: ProfilesPage,
 });
 

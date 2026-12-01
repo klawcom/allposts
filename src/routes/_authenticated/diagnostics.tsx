@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -10,7 +11,8 @@ import { aiHealth } from "@/lib/ai.functions";
 import { TEST_REPORT } from "@/lib/test-report";
 
 export const Route = createFileRoute("/_authenticated/diagnostics")({
-  head: () => ({ meta: [{ title: "Diagnóstico — ALL POSTS" }, { name: "description", content: "Testes e status das integrações." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Diagnóstico — ALL POSTS", "Testes e status das integrações."),
   component: DiagnosticsPage,
 });
 

@@ -6,6 +6,7 @@ import { AppTopbar } from "@/components/layout/app-topbar";
 import { useTaskReminders } from "@/hooks/use-task-reminders";
 
 export const Route = createFileRoute("/_authenticated")({
+  staticData: { sitemap: "exclude-subtree" },
   ssr: false,
   beforeLoad: async () => {
     const { data: { user } } = await supabase.auth.getUser();

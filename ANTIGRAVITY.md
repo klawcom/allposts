@@ -2,9 +2,13 @@
 
 Você vai continuar o desenvolvimento do ALL POSTS sem refazer o que já funciona. O dono do projeto não é desenvolvedor: tome as decisões técnicas, preserve o app funcionando e explique resultados em português simples. Antes de qualquer alteração, leia `README.md`, `AGENTS.md`, `roadmap.md`, `src/lib/test-report.ts` e as regras de memória do projeto. Ao terminar cada mudança, atualize testes, `src/lib/test-report.ts`, `roadmap.md` e este prompt.
 
-## Estado atual (30/11/2026)
+## Estado atual (01/12/2026)
 
 As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tailwind, Lovable Cloud e Supabase por meio dos clientes gerados. Todas as páginas privadas ficam em `src/routes/_authenticated/`.
+
+- SEO corrigido: layout raiz mantém apenas metadados globais; páginas têm título, descrição e prévia próprios, com helper `src/lib/page-head.ts` nas telas privadas. Página inicial preserva ALL POSTS e acrescenta descrição do serviço no H1; login/cadastro/recuperação têm um único H1 por modo.
+- Sitemap novo em `src/routes/sitemap[.]xml.ts`, usando `src/lib/sitemap.ts` e decisões obrigatórias `staticData.sitemap` em todas as rotas. Apenas `/` é incluída; `/auth`, `/reset-password`, sitemap e todo o bloco autenticado ficam excluídos. Recuperação tem `noindex, follow`. Não enumerar produtos/campanhas de usuários nem usar credenciais privilegiadas. `public/robots.txt` preserva os blocos anteriores e referencia `https://allpost.dev/sitemap.xml`. Canonical e og:url estão somente nas folhas públicas e apontam à própria página. Sem lastmod inventado.
+- As quatro correções de SEO foram verificadas na prévia; precisam de nova publicação para chegar a `https://allpost.dev`. O estado `fixed` dos achados aguarda confirmação do scanner, não comprova indexação no Google. Resultado inicial registrado em `.lovable/reviews/seo.md`.
 
 - Login por e-mail/senha com recuperação, Google, Microsoft e Apple. Login com Lovable foi removido. Retorno de login/OAuth em `/` (`/#`) redireciona automaticamente para `/dashboard` via `src/routes/index.tsx`, `src/routes/__root.tsx` e `src/lib/auth-redirect.ts` (sem travar na tela inicial).
 - Dashboard com dados reais; nichos; perfis do Facebook apenas para organização; produtos com preços, desconto, links, foto e status.
@@ -33,6 +37,8 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 
 ## Verificações já realizadas
 
+- Em 01/12/2026: `bunx vitest run --maxWorkers=2` passou com 64 testes em 14 arquivos, incluindo 8 testes novos de seleção segura de URLs no sitemap e redirecionamento pós-login. Verificação automática da plataforma: build OK. Navegador testou `/`, `/auth` (entrar, criar conta e recuperar senha), `/reset-password`, `/sitemap.xml` e `/robots.txt` no desktop e a 390 px; um único conjunto de título/descrição/og por página, um H1 por modo, sem rolagem lateral ou erro de execução. Sitemap HTTP 200 contendo somente `https://allpost.dev/`.
+
 - 56 testes automáticos passando em 13 arquivos (`bunx vitest run --maxWorkers=2`), além de checagem TypeScript (`bunx tsc -b --noEmit`) e build de produção (`bun run build`), cobrindo redirecionamento pós-login, busca ampliada de grupos e sugestão de nichos, busca direta de produtos ativos em alta nos marketplaces (excluindo pausados, internacionais e páginas de pesquisa), detecção e limpeza de URLs das 5 lojas (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu), parser HTML/JSON-LD, copy com CTA e link na 1ª linha, inserção de emojis no cursor/FormData, herança e substituição de artes (`selected_media_ids`), temas de criativos por nicho, filtros de grupos e recorte exato de 1200 × 630.
 - Busca real por “Ofertas e promoções”: encontrou um grupo público, salvou, leu na lista e o registro de teste foi removido.
 - Criativo real da Creatina Dark Lab 300 g: imagem 1200 × 630 conferida, texto gerado, arquivo salvo e lido na Biblioteca de mídia; a arte quadrada do teste anterior foi removida.
@@ -40,6 +46,8 @@ As 8 etapas originais estão implementadas. O app usa TanStack Start, React, Tai
 - Importação do Mercado Livre testada com links reais e fotos.
 
 ## Próximos passos, em ordem
+
+0. Publicar as correções de SEO; depois conferir metadados e `/sitemap.xml` na URL pública e solicitar nova revisão na aba SEO se quiser confirmação imediata. Não confundir correções na prévia com mudança já publicada.
 
 1. Publicar o app em URL própria e confirmar cadastro/recuperação de e-mail e login real com Google, Microsoft e Apple na URL publicada.
 2. No navegador (inclusive a 390 px), validar visualmente a seleção de artes na campanha e na publicação assistida, a barra de emojis + IA nos formulários e a geração de criativos com diferentes temas por nicho.

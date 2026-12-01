@@ -43,3 +43,6 @@ use the editor.
 - Every private table has user_id default auth.uid() with owner-only RLS; niches with user_id NULL are shared defaults. Why: per-user isolation.
 - Dark-only theme defined in :root of src/styles.css (no .dark toggle). Why: brand is dark navy + electric blue from the logo.
 - Never automate Facebook posting; publishing is assisted with human confirmation. Why: user spec and Meta policies.
+
+- Leaf routes own page-specific head metadata; use src/lib/page-head.ts for private pages and keep root defaults sitewide only. Why: prevents duplicate titles and social previews.
+- Sitemap paths derive from required staticData.sitemap route decisions through src/lib/sitemap.ts; exclude the authenticated subtree and recovery pages. Why: public discovery must never enumerate user data.

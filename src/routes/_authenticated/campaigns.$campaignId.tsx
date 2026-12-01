@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +23,8 @@ import { formatBRL, formatDateTime } from "@/lib/format";
 import { errMsg, useMedia } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/campaigns/$campaignId")({
-  head: () => ({ meta: [{ title: "Campanha — ALL POSTS" }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Campanha — ALL POSTS", "Revise produtos, grupos, textos, artes e fila de publicação da sua campanha no ALL POSTS."),
   component: CampaignDetail,
 });
 

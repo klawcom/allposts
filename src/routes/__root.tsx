@@ -77,21 +77,15 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  staticData: { sitemap: false },
   head: () => ({
-    // Replace these placeholders with the app's name and description when first building the app.
-    // Each content route, / included, must still set its own head(). Never add og:image or
-    // twitter:image here: every page without its own would inherit the root's preview image.
+    // Only sitewide defaults belong here; leaf routes own page metadata.
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ALL POSTS" },
-      { name: "description", content: "Plataforma inteligente de gestão e publicação de campanhas" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "ALL POSTS" },
-      { property: "og:description", content: "Plataforma inteligente de gestão e publicação de campanhas" },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "ALL POSTS" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

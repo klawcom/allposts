@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,8 @@ import { topCounts, toCsv, downloadText } from "@/lib/report";
 import { toNumber, errMsg } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/reports")({
-  head: () => ({ meta: [{ title: "Relatórios — ALL POSTS" }, { name: "description", content: "Resultados reais das publicações." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Relatórios — ALL POSTS", "Resultados reais das publicações."),
   component: ReportsPage,
 });
 

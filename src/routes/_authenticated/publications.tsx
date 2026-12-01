@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,8 +21,9 @@ import { formatDateTime } from "@/lib/format";
 import { useSignedUrls } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/publications")({
+  staticData: { sitemap: false },
   validateSearch: (s: Record<string, unknown>): { campaign?: string } => (typeof s["campaign"] === "string" ? { campaign: s["campaign"] } : {}),
-  head: () => ({ meta: [{ title: "Publicações — ALL POSTS" }, { name: "description", content: "Fila de publicação assistida." }] }),
+  head: () => pageHead("Publicações — ALL POSTS", "Fila de publicação assistida."),
   component: PublicationsPage,
 });
 

@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,8 @@ import { formatDateTime } from "@/lib/format";
 import { CreativeStudio } from "@/components/creative-studio";
 
 export const Route = createFileRoute("/_authenticated/ai")({
-  head: () => ({ meta: [{ title: "Inteligência Artificial — ALL POSTS" }, { name: "description", content: "Gerador de publicações, variações e análises com IA." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Inteligência Artificial — ALL POSTS", "Gerador de publicações, variações e análises com IA."),
   component: AiPage,
 });
 

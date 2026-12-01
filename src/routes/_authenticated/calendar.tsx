@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,8 @@ import { useCampaigns, useGroups, useProducts, errMsg } from "@/lib/data";
 import { TASK_STATUS, label } from "@/lib/constants";
 
 export const Route = createFileRoute("/_authenticated/calendar")({
-  head: () => ({ meta: [{ title: "Calendário — ALL POSTS" }, { name: "description", content: "Agendamentos de publicações." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Calendário — ALL POSTS", "Agendamentos de publicações."),
   component: CalendarPage,
 });
 

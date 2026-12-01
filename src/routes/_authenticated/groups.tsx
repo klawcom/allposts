@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -26,7 +27,8 @@ import { categorizeGroupNiches } from "@/lib/group-discovery.functions";
 import { suggestNicheByKeywords } from "@/lib/group-discovery";
 
 export const Route = createFileRoute("/_authenticated/groups")({
-  head: () => ({ meta: [{ title: "Meus grupos — ALL POSTS" }, { name: "description", content: "Grupos do Facebook organizados por nicho." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Meus grupos — ALL POSTS", "Grupos do Facebook organizados por nicho."),
   component: GroupsPage,
 });
 

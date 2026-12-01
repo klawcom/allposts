@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,8 @@ import { PageHeader, Loading, ErrorBox, ConfirmAction } from "@/components/commo
 import { useNiches, errMsg } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/niches")({
-  head: () => ({ meta: [{ title: "Nichos — ALL POSTS" }, { name: "description", content: "Categorias e nichos para organizar grupos e produtos." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Nichos — ALL POSTS", "Categorias e nichos para organizar grupos e produtos."),
   component: NichesPage,
 });
 

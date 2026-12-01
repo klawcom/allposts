@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,8 @@ import { MEDIA_CATEGORIES } from "@/lib/constants";
 import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/media")({
-  head: () => ({ meta: [{ title: "Biblioteca de mídia — ALL POSTS" }, { name: "description", content: "Imagens e vídeos das campanhas." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Biblioteca de mídia — ALL POSTS", "Imagens e vídeos das campanhas."),
   component: MediaPage,
 });
 

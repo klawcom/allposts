@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -15,7 +16,8 @@ import { downloadText } from "@/lib/report";
 import { errMsg } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: "Configurações — ALL POSTS" }, { name: "description", content: "Conta, preferências e dados." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Configurações — ALL POSTS", "Conta, preferências e dados."),
   component: SettingsPage,
 });
 

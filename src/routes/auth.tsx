@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { sitemap: false },
   ssr: false,
   beforeLoad: async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -23,8 +24,10 @@ export const Route = createFileRoute("/auth")({
       { property: "og:title", content: "Entrar — ALL POSTS" },
       { property: "og:description", content: "Acesse sua conta ALL POSTS." },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://allpost.dev/auth" },
       { name: "twitter:card", content: "summary" },
     ],
+    links: [{ rel: "canonical", href: "https://allpost.dev/auth" }],
   }),
   component: AuthPage,
 });
@@ -127,6 +130,7 @@ function AuthPage() {
             </div>
           ) : (
             <Tabs value={mode} onValueChange={(v) => setMode(v as "login" | "signup")}>
+              <h1 className="mb-4 text-2xl font-bold">{mode === "signup" ? "Criar conta no ALL POSTS" : "Entrar no ALL POSTS"}</h1>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="login">Entrar</TabsTrigger>
                 <TabsTrigger value="signup">Criar conta</TabsTrigger>

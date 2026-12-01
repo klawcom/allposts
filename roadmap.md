@@ -1,5 +1,7 @@
 # ALL POSTS — Roadmap
 
+- [x] Corrigir SEO: títulos principais, metadados por página e sitemap apenas das páginas públicas; 64 testes e verificação no computador/celular; guia de continuidade atualizado
+
 - [x] Etapas 1 a 8 (fundação, cadastros, campanhas, IA, publicação assistida, mídia/calendário, relatórios, auditoria)
 - [x] Trocar login Lovable por Microsoft e Apple
 - [x] Importar produto colando link do Mercado Livre (fotos + descrição + IA)

@@ -1,8 +1,10 @@
 // Updated by the developer after each test run (automated unit tests + browser end-to-end checks).
 export type TestStatus = "aprovado" | "reprovado" | "não executado";
 export const TEST_REPORT: { date: string; tests: { name: string; status: TestStatus }[]; pending: string[] } = {
-  date: "30/11/2026",
+  date: "01/12/2026",
   tests: [
+    { name: "SEO: 64 testes automáticos passando, incluindo sitemap público e exclusão de páginas privadas", status: "aprovado" },
+    { name: "SEO: títulos e descrições únicos, acesso à conta e sitemap HTTP 200 verificados no computador e a 390 px", status: "aprovado" },
     { name: "Login: bloqueio de páginas privadas sem sessão", status: "aprovado" },
     { name: "Login: sair da conta", status: "aprovado" },
     { name: "Login: botões Google, Microsoft e Apple exibidos (Lovable removido)", status: "aprovado" },

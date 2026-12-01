@@ -1,3 +1,4 @@
+import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +25,8 @@ import { uploadToMedia, useSignedUrls, validateUpload } from "@/lib/storage";
 import { MARKETPLACE_LIST, detectProductMarketplace, getMarketplaceInfo } from "@/lib/marketplace";
 
 export const Route = createFileRoute("/_authenticated/products")({
-  head: () => ({ meta: [{ title: "Produtos — ALL POSTS" }, { name: "description", content: "Produtos de afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu)." }] }),
+  staticData: { sitemap: false },
+  head: () => pageHead("Produtos — ALL POSTS", "Produtos de afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu)."),
   component: ProductsPage,
 });
 

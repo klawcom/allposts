@@ -7,10 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/reset-password")({
+  staticData: { sitemap: false },
   ssr: false,
   head: () => ({
     meta: [
       { title: "Nova senha — ALL POSTS" },
+      { name: "robots", content: "noindex, follow" },
       { name: "description", content: "Defina uma nova senha para sua conta ALL POSTS." },
       { property: "og:title", content: "Nova senha — ALL POSTS" },
       { property: "og:description", content: "Defina uma nova senha para sua conta ALL POSTS." },

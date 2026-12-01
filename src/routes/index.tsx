@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { parseAuthCallbackState } from "@/lib/auth-redirect";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   beforeLoad: async () => {
     if (typeof window === "undefined") return;
     const callback = parseAuthCallbackState(window.location.hash, window.location.search);
@@ -25,8 +26,10 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "ALL POSTS — Gestão de campanhas de afiliados" },
       { property: "og:description", content: "Plataforma inteligente de gestão e publicação de campanhas de afiliados." },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: "https://allpost.dev/" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    links: [{ rel: "canonical", href: "https://allpost.dev/" }],
   }),
   component: Index,
 });
@@ -73,7 +76,7 @@ function Index() {
     <main className="relative flex min-h-screen flex-col items-center justify-center gap-6 overflow-hidden bg-background px-4 text-center">
       <div className="absolute left-1/2 top-1/3 h-[28rem] w-[28rem] -translate-x-1/2 rounded-full bg-primary/20 blur-3xl" />
       <img src={logo.url} alt="Logo ALL POSTS" width={112} height={112} fetchPriority="high" className="relative h-28 w-28 rounded-3xl shadow-[var(--shadow-glow)]" />
-      <h1 className="relative bg-[image:var(--gradient-primary)] bg-clip-text text-5xl font-bold tracking-tight text-transparent">ALL POSTS</h1>
+      <h1 className="relative bg-[image:var(--gradient-primary)] bg-clip-text text-5xl font-bold tracking-tight text-transparent">ALL POSTS<span className="mt-3 block max-w-lg text-2xl leading-snug text-foreground">Gestão e publicação de campanhas de afiliados</span></h1>
       <p className="relative max-w-md text-muted-foreground">Plataforma inteligente de gestão e publicação de campanhas de afiliados.</p>
       {checkingSession ? (
         <div className="relative flex items-center gap-2 text-sm text-muted-foreground">
