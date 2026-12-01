@@ -1,5 +1,7 @@
 # ALL POSTS — Roadmap
 
+- [ ] Publicar as correções e conferir produtos reais e criativos 1200 × 630 na URL pública a 390 px
+
 - [x] Corrigir SEO: títulos principais, metadados por página e sitemap apenas das páginas públicas; 64 testes e verificação no computador/celular; guia de continuidade atualizado
 
 - [x] Etapas 1 a 8 (fundação, cadastros, campanhas, IA, publicação assistida, mídia/calendário, relatórios, auditoria)
