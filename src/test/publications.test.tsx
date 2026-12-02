@@ -1,0 +1,168 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  groupUrl: null as string | null,
+  groupName: "Minha página",
+  taskUpdates: [] as unknown[],
+  logInserts: [] as unknown[],
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+    createFileRoute: () => (opts: { component: React.ComponentType }) => ({
+      options: opts,
+      useSearch: () => ({ campaign: "camp-1" }),
+      useNavigate: () => vi.fn(),
+    }),
+  };
+});
+
+vi.mock("@/integrations/supabase/client", () => {
+  const makeQuery = (table: string) => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      gte: () => chain,
+      in: () => chain,
+      order: () => chain,
+      single: async () => {
+        if (table === "campaigns") {
+          return { data: { facebook_profile_id: null, status: "em_andamento", selected_media_ids: [] }, error: null };
+        }
+        return { data: null, error: null };
+      },
+      maybeSingle: async () => ({ data: { preferences: {} }, error: null }),
+      update: (payload: unknown) => ({
+        eq: async () => {
+          if (table === "scheduled_tasks") state.taskUpdates.push(payload);
+          return { error: null };
+        },
+        in: async () => ({ error: null }),
+      }),
+      insert: async (payload: unknown) => {
+        if (table === "publication_logs") state.logInserts.push(payload);
+        return { error: null };
+      },
+      then: (resolve: (value: { data: unknown; error: null }) => void) => {
+        if (table === "campaigns") {
+          return resolve({ data: [{ id: "camp-1", name: "Teste", facebook_profiles: null, campaign_products: [{ count: 1 }], campaign_groups: [{ count: 1 }] }], error: null });
+        }
+        if (table === "media") return resolve({ data: [], error: null });
+        if (table === "publication_logs") return resolve({ data: [], error: null });
+        if (table === "scheduled_tasks") {
+          return resolve({
+            data: [
+              {
+                id: "task-1",
+                campaign_id: "camp-1",
+                product_id: "prod-1",
+                group_id: "grp-1",
+                post_id: null,
+                position: 0,
+                status: "pendente",
+                scheduled_for: "2026-12-01T16:47:00.000Z",
+                selected_media_ids: null,
+                posts: null,
+                products: {
+                  id: "prod-1",
+                  name: "Mini Aspirador",
+                  promo_price: 25.47,
+                  original_price: 59.99,
+                  discount_percent: 57.5,
+                  affiliate_url: "https://meli.la/2CMYp7r",
+                  product_url: null,
+                  image_url: null,
+                },
+                groups: {
+                  id: "grp-1",
+                  name: state.groupName,
+                  url: state.groupUrl,
+                  commercial_allowed: false,
+                },
+              },
+            ],
+            error: null,
+          });
+        }
+        return resolve({ data: [], error: null });
+      },
+    };
+    return chain;
+  };
+
+  return {
+    supabase: {
+      from: (table: string) => makeQuery(table),
+      storage: { from: () => ({ createSignedUrls: async () => ({ data: [], error: null }) }) },
+    },
+  };
+});
+
+import { Route } from "@/routes/_authenticated/publications";
+
+function renderPublications() {
+  const Component = Route.options.component!;
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <Component />
+    </QueryClientProvider>,
+  );
+}
+
+describe("PublicationsPage", () => {
+  beforeEach(() => {
+    state.groupUrl = null;
+    state.groupName = "Minha página";
+    state.taskUpdates = [];
+    state.logInserts = [];
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("disables destination actions and warns when group/page has no Facebook URL", async () => {
+    renderPublications();
+    expect(await screen.findByText(/está sem link do Facebook cadastrado/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Copiar texto e abrir destino/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Abrir destino$/i })).toBeDisabled();
+  });
+
+  it("copies text and opens destination URL in one click when URL is present", async () => {
+    state.groupUrl = "https://www.facebook.com/groups/2303376700489053";
+    state.groupName = "2303376700489053";
+    const openSpy = vi.fn();
+    vi.stubGlobal("open", openSpy);
+
+    renderPublications();
+    const btn = await screen.findByRole("button", { name: /Copiar texto e abrir destino/i });
+    expect(btn).toBeEnabled();
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("https://meli.la/2CMYp7r"));
+      expect(openSpy).toHaveBeenCalledWith("https://www.facebook.com/groups/2303376700489053", "_blank", "noopener,noreferrer");
+    });
+  });
+
+  it("records manual publication confirmation in Supabase when Confirmar publicado is clicked", async () => {
+    state.groupUrl = "https://www.facebook.com/groups/2303376700489053";
+    renderPublications();
+    const confirmBtn = await screen.findByRole("button", { name: /Confirmar publicado/i });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(state.taskUpdates).toContainEqual({ status: "publicado" });
+      expect(state.logInserts).toHaveLength(1);
+    });
+  });
+});

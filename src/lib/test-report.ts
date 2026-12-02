@@ -44,12 +44,13 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Login: redirecionamento automático após retorno OAuth em /# e /auth para /dashboard (testes automáticos)", status: "aprovado" },
     { name: "Grupos: busca ampliada em múltiplas consultas e categorização de nichos com IA editável (testes automáticos)", status: "aprovado" },
     { name: "Produtos: busca direta de itens em alta nos marketplaces (ativos nacionais, mais vendidos, mais relevantes, virais, curtidos e ofertas) (testes automáticos)", status: "aprovado" },
+    { name: "Publicação assistida: bloqueio seguro sem URL, normalização de links de grupos/páginas, download via Blob, copiar e abrir destino em 1 clique e confirmação manual (testes automáticos)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
-    "Conferência visual no navegador publicado para seleção de artes na campanha/fila, filtro por loja e novos temas de criativos por nicho.",
+    "Conferência visual no navegador publicado para o novo fluxo guiado da fila de publicações, download/cópia de imagem e filtro por loja.",
     "Testar no app publicado links reais de Shopee, TikTok Shop e Temu quando disponíveis.",
-    "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança.",
+    "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança. Publicação automática oficial em Páginas do Facebook exige integrar a Meta Graph API futuramente.",
     "Relatórios oficiais das plataformas de afiliados exigem integração autorizada futura.",
   ],
 };

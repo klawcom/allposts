@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Info, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,9 +16,9 @@ import { AssistTextarea } from "@/components/common/text-assist";
 import { TaskMediaDialog } from "@/components/media-picker";
 import { useCampaigns, useMedia, errMsg } from "@/lib/data";
 import { TASK_STATUS, label } from "@/lib/constants";
-import { defaultPostText, publishedToday, resolveTaskMedia } from "@/lib/campaign";
+import { defaultPostText, publishedToday, resolveTaskMedia, safeExternalUrl } from "@/lib/campaign";
 import { formatDateTime } from "@/lib/format";
-import { useSignedUrls } from "@/lib/storage";
+import { copyImageToClipboard, downloadMediaFile, useSignedUrls } from "@/lib/storage";
 
 export const Route = createFileRoute("/_authenticated/publications")({
   staticData: { sitemap: false },
@@ -148,13 +148,43 @@ function PublicationsPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  const copy = async () => { await navigator.clipboard.writeText(text); toast.success("Texto copiado"); };
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    toast.success("Texto copiado");
+  };
+
+  const groupHref = safeExternalUrl(current?.groups?.url);
+  const productHref = safeExternalUrl(current?.products?.affiliate_url ?? current?.products?.product_url);
+
+  const copyAndOpenGroup = async () => {
+    await navigator.clipboard.writeText(text);
+    if (!groupHref) {
+      toast.warning("Texto copiado! Este destino não tem URL cadastrada — edite em Meus grupos para abrir direto.");
+      return;
+    }
+    window.open(groupHref, "_blank", "noopener,noreferrer");
+    toast.success("Texto copiado e destino aberto no Facebook. Cole lá e depois confirme aqui.");
+  };
+
+  const handleDownloadArt = async (href: string, name: string, mimeType?: string | null) => {
+    const mode = await downloadMediaFile(href, name, mimeType);
+    toast.success(mode === "downloaded" ? "Imagem baixada" : "Imagem aberta em nova aba para salvar");
+  };
+
+  const handleCopyImage = async (href: string) => {
+    try {
+      await copyImageToClipboard(href);
+      toast.success("Imagem copiada! Agora você pode colar (Ctrl+V) direto no Facebook.");
+    } catch (e) {
+      toast.error(errMsg(e));
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Publicação assistida" description="Você publica no Facebook; o ALL POSTS organiza a fila e registra os resultados. Nada é postado automaticamente." />
+      <PageHeader title="Publicação assistida" description="O ALL POSTS não posta sozinho no Facebook (por restrição da Meta). Copie o texto/imagem, publique lá e confirme abaixo." />
       <div className="mb-4 max-w-md">
-        <select aria-label="Selecionar campanha" className={selectClass} value={campaignId} onChange={(e) => { setSkipped([]); navigate({ search: e.target.value ? { campaign: e.target.value } : {} }); }}>
+        <select aria-label="Selecionar campanha" className={selectClass} value={campaignId} onChange={(e) => { setSkipped([]); setCurrentId(null); navigate({ search: e.target.value ? { campaign: e.target.value } : {} }); }}>
           <option value="">Selecione uma campanha...</option>
           {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -163,8 +193,8 @@ function PublicationsPage() {
         isLoading ? <Loading /> : error ? <ErrorBox error={error} /> : tasks.length === 0 ? (
           <EmptyState icon={Send} title="Fila vazia" description="Abra a campanha e clique em Gerar fila." action={<Button asChild variant="outline"><Link to="/campaigns/$campaignId" params={{ campaignId }}>Abrir campanha</Link></Button>} />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0 space-y-4">
               <Card><CardContent className="space-y-2 p-4">
                 <div className="flex justify-between text-sm"><span>Progresso da sessão</span><span className="text-muted-foreground">{done} de {tasks.length}</span></div>
                 <Progress value={(done / tasks.length) * 100} />
@@ -180,7 +210,7 @@ function PublicationsPage() {
               {paused ? null : !current ? (
                 <EmptyState icon={CheckCircle2} title="Todas as tarefas foram concluídas" description="Veja o histórico ao lado ou nos relatórios." />
               ) : (
-                <Card className="border-primary/40">
+                <Card className="min-w-0 border-primary/40">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">Tarefa atual: {current.products?.name} → {current.groups?.name}</CardTitle>
                     <p className="text-xs text-muted-foreground">{current.scheduled_for ? `Planejada para ${formatDateTime(current.scheduled_for)}` : "Sem horário planejado"}
@@ -211,53 +241,88 @@ function PublicationsPage() {
                         <Button size="sm" variant="outline" onClick={() => setMediaDialogOpen(true)}><ImageIcon />Escolher artes</Button>
                       </div>
                       {media.length > 0 ? (
-                        <div className="flex gap-2 overflow-x-auto pb-1">
+                        <div className="flex gap-3 overflow-x-auto pb-1">
                           {media.map((m) => {
                             const href = mediaUrl(m.storage_path);
                             if (!href) return null;
+                            const isVideo = !!m.mime_type?.startsWith("video");
                             return (
-                              <div key={m.id} className="w-28 shrink-0 space-y-1">
+                              <div key={m.id} className="w-36 shrink-0 space-y-1.5">
                                 <a href={href} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border bg-muted">
-                                  {m.mime_type?.startsWith("video") ? (
+                                  {isVideo ? (
                                     <div className="flex h-20 items-center justify-center text-xs">Vídeo</div>
                                   ) : (
                                     <img src={href} alt={m.name} className="h-20 w-full object-cover" />
                                   )}
                                 </a>
-                                <a href={href} target="_blank" rel="noreferrer" download={m.name} className="flex items-center gap-1 truncate text-[11px] text-accent hover:underline">
-                                  <Download className="h-3 w-3 shrink-0" />
-                                  <span className="truncate">{m.name}</span>
-                                </a>
+                                <p className="truncate text-[11px] font-medium">{m.name}</p>
+                                <div className="flex gap-1">
+                                  <Button type="button" size="sm" variant="outline" className="h-7 flex-1 px-2 text-[11px]" onClick={() => handleDownloadArt(href, m.name, m.mime_type)}>
+                                    <Download className="h-3 w-3" />Baixar
+                                  </Button>
+                                  {!isVideo && (
+                                    <Button type="button" size="sm" variant="secondary" className="h-7 flex-1 px-2 text-[11px]" onClick={() => handleCopyImage(href)}>
+                                      <Copy className="h-3 w-3" />Copiar
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
                             );
                           })}
                         </div>
                       ) : current.selected_media_ids === null && current.products?.image_url && mediaUrl(current.products.image_url) ? (
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                          <a href={mediaUrl(current.products.image_url)} target="_blank" rel="noreferrer" download className="shrink-0">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                          <a href={mediaUrl(current.products.image_url)} target="_blank" rel="noreferrer" className="shrink-0">
                             <img src={mediaUrl(current.products.image_url)} alt="Foto do cadastro do produto" className="h-14 w-14 rounded-md object-cover" />
                           </a>
-                          <span>Foto principal do cadastro do produto disponível caso queira usar sem criar arte.</span>
+                          <span className="min-w-0 flex-1">Foto principal do cadastro do produto disponível caso queira usar sem criar arte.</span>
+                          <Button type="button" size="sm" variant="outline" onClick={() => handleDownloadArt(mediaUrl(current.products!.image_url)!, current.products!.name, "image/jpeg")}>
+                            <Download className="h-3.5 w-3.5" />Baixar foto
+                          </Button>
                         </div>
                       ) : null}
                     </div>
 
-                    <div className="flex flex-wrap gap-2">
-                      <Button onClick={copy}><Copy />Copiar texto</Button>
-                      <Button variant="outline" onClick={() => setEditingCopy((v) => !v)}><Pencil />{editingCopy ? "Ver texto" : "Editar texto"}</Button>
-                      <Button variant="outline" asChild disabled={!current.groups?.url}><a href={current.groups?.url ?? "#"} target="_blank" rel="noreferrer"><ExternalLink />Abrir grupo</a></Button>
-                      <Button variant="outline" asChild><a href={current.products?.affiliate_url ?? current.products?.product_url ?? "#"} target="_blank" rel="noreferrer"><Package />Abrir produto</a></Button>
+                    {!groupHref && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
+                        <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />Este destino (“{current.groups?.name ?? "Grupo"}”) está sem link do Facebook cadastrado. Adicione a URL em Meus grupos para abrir direto.</span>
+                        <Button size="sm" variant="outline" asChild><Link to="/groups">Editar em Meus grupos</Link></Button>
+                      </div>
+                    )}
+
+                    <div className="space-y-2 rounded-lg border bg-card/40 p-3">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Info className="h-3.5 w-3.5 text-accent" />Passo 1 e 2: copie a legenda/arte e cole no destino no Facebook</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button onClick={copyAndOpenGroup} disabled={!groupHref}><ExternalLink />Copiar texto e abrir destino</Button>
+                        <Button variant="outline" onClick={copy}><Copy />Copiar texto</Button>
+                        <Button variant="outline" onClick={() => setEditingCopy((v) => !v)}><Pencil />{editingCopy ? "Ver texto" : "Editar texto"}</Button>
+                        {groupHref ? (
+                          <Button variant="outline" asChild><a href={groupHref} target="_blank" rel="noreferrer"><ExternalLink />Abrir destino</a></Button>
+                        ) : (
+                          <Button variant="outline" disabled><ExternalLink />Abrir destino</Button>
+                        )}
+                        {productHref ? (
+                          <Button variant="outline" asChild><a href={productHref} target="_blank" rel="noreferrer"><Package />Abrir produto</a></Button>
+                        ) : (
+                          <Button variant="outline" disabled><Package />Abrir produto</Button>
+                        )}
+                      </div>
                     </div>
+
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <Input aria-label="Link da publicação" placeholder="Link da publicação (opcional)" value={url} onChange={(e) => setUrl(e.target.value)} />
+                      <Input aria-label="Link da publicação" placeholder="Link da publicação no Facebook (opcional)" value={url} onChange={(e) => setUrl(e.target.value)} />
                       <AssistTextarea aria-label="Observações" placeholder="Observações (opcional)" rows={1} value={notes} onChange={(e) => setNotes(e.target.value)} onValueChange={setNotes} showAi={false} />
                     </div>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                      <Button onClick={() => record.mutate("publicado")} disabled={record.isPending}><CheckCircle2 />Publicado</Button>
-                      <Button variant="secondary" onClick={() => record.mutate("pendente")} disabled={record.isPending}><Clock />Pendente</Button>
-                      <Button variant="secondary" onClick={() => record.mutate("nao_permitido")} disabled={record.isPending}><Ban />Não permitido</Button>
-                      <Button variant="destructive" onClick={() => record.mutate("falha")} disabled={record.isPending}><XCircle />Falha</Button>
-                      <Button variant="ghost" onClick={() => { setSkipped((x) => [...x, current.id]); setCurrentId(null); }}><SkipForward />Pular</Button>
+
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground">Passo 3: depois de postar manualmente no Facebook, registre o resultado aqui (os botões abaixo não postam sozinhos):</p>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                        <Button className="col-span-2 sm:col-span-1" onClick={() => record.mutate("publicado")} disabled={record.isPending}><CheckCircle2 />Confirmar publicado</Button>
+                        <Button variant="secondary" onClick={() => record.mutate("pendente")} disabled={record.isPending}><Clock />Pendente</Button>
+                        <Button variant="secondary" onClick={() => record.mutate("nao_permitido")} disabled={record.isPending}><Ban />Não permitido</Button>
+                        <Button variant="destructive" onClick={() => record.mutate("falha")} disabled={record.isPending}><XCircle />Falha</Button>
+                        <Button variant="ghost" onClick={() => { setSkipped((x) => [...x, current.id]); setCurrentId(null); }}><SkipForward />Pular</Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

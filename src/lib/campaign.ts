@@ -125,3 +125,41 @@ export function rankMediaForSelection<T extends MediaRef>(
   };
   return [...media].sort((a, b) => score(a) - score(b));
 }
+
+/** Validates and normalizes an external http(s) URL (adds https:// for bare domain inputs like facebook.com/...). */
+export function safeExternalUrl(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(trimmed)
+      ? `https://${trimmed}`
+      : null;
+  if (!candidate) return null;
+  try {
+    const parsed = new URL(candidate);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Parses one pasted Facebook group/page URL or group slug into a readable name and normalized URL. */
+export function parseDestinationLine(line: string): { nome: string; url: string } {
+  const trimmed = line.trim();
+  const normalized = safeExternalUrl(trimmed) ?? `https://www.facebook.com/groups/${trimmed}`;
+  try {
+    const parsed = new URL(normalized);
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    const rawSlug =
+      parts[0]?.toLowerCase() === "groups" && parts[1]
+        ? parts[1]
+        : parts[0] && parts[0].toLowerCase() !== "profile.php"
+          ? parts[0]
+          : parsed.searchParams.get("id") || trimmed;
+    const nome = decodeURIComponent(rawSlug).replace(/[-_.]+/g, " ").trim() || trimmed;
+    return { nome, url: parsed.toString() };
+  } catch {
+    return { nome: trimmed, url: normalized };
+  }
+}

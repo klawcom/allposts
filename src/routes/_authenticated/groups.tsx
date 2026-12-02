@@ -25,6 +25,7 @@ import { parseCsv } from "@/lib/csv";
 import { GroupDiscoveryDialog } from "@/components/group-discovery-dialog";
 import { categorizeGroupNiches } from "@/lib/group-discovery.functions";
 import { suggestNicheByKeywords } from "@/lib/group-discovery";
+import { parseDestinationLine, safeExternalUrl } from "@/lib/campaign";
 
 export const Route = createFileRoute("/_authenticated/groups")({
   staticData: { sitemap: false },
@@ -198,7 +199,7 @@ function GroupDialog({ group, onClose }: { group: Group | null; onClose: () => v
         <DialogHeader><DialogTitle>{group ? "Editar grupo" : "Novo grupo"}</DialogTitle></DialogHeader>
         <form id="group-form" onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); save.mutate(new FormData(e.currentTarget)); }} className="grid gap-4 sm:grid-cols-2">
           <Field label="Nome *" htmlFor="g-name" className="sm:col-span-2"><Input id="g-name" name="name" defaultValue={group?.name} required /></Field>
-          <Field label="URL do grupo" htmlFor="g-url" className="sm:col-span-2"><Input id="g-url" name="url" type="url" defaultValue={group?.url ?? ""} placeholder="https://www.facebook.com/groups/..." /></Field>
+          <Field label="URL do grupo ou página" htmlFor="g-url" className="sm:col-span-2"><Input id="g-url" name="url" type="url" defaultValue={group?.url ?? ""} placeholder="https://www.facebook.com/groups/... ou /sua-pagina" /></Field>
           <Field label="Nicho" htmlFor="g-niche"><select id="g-niche" name="niche_id" className={selectClass} defaultValue={group?.niche_id ?? ""}><option value="">Sem nicho</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select></Field>
           <Field label="Categoria" htmlFor="g-cat"><Input id="g-cat" name="category" defaultValue={group?.category ?? ""} /></Field>
           <Field label="Perfil associado" htmlFor="g-prof"><select id="g-prof" name="facebook_profile_id" className={selectClass} defaultValue={group?.facebook_profile_id ?? ""}><option value="">Nenhum</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
@@ -229,13 +230,9 @@ type ImportRowDraft = {
   aiSuggested: boolean;
 };
 
-/** One Facebook group link (or ID) per line → rows named after the link slug. */
+/** One Facebook group or page link (or ID) per line → rows named after the link slug. */
 function linesToRows(text: string) {
-  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const url = /^https?:\/\//.test(l) ? l : `https://www.facebook.com/groups/${l}`;
-    const slug = url.match(/groups\/([^/?#]+)/)?.[1] ?? l;
-    return { nome: decodeURIComponent(slug).replace(/[-_.]+/g, " "), url };
-  });
+  return text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(parseDestinationLine);
 }
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
@@ -249,7 +246,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     return rawRows
       .map((r, idx) => {
         const name = (r["nome"] || r["name"] || "").trim();
-        const url = (r["url"] || "").trim() || null;
+        const url = safeExternalUrl(r["url"]) ?? null;
         const explicitNiche = (r["nicho"] || r["niche"] || "").trim();
         const explicitId = byName.get(explicitNiche.toLowerCase()) ?? "";
         const description = (r["descricao"] || r["descrição"] || "").trim() || null;

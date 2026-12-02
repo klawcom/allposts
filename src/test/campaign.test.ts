@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, recentlyPostedGroups, defaultPostText, formatVariationPost, rankMediaForSelection, resolveTaskMedia, rotatePosts, publishedToday } from "@/lib/campaign";
+import { buildQueue, recentlyPostedGroups, defaultPostText, formatVariationPost, parseDestinationLine, rankMediaForSelection, resolveTaskMedia, rotatePosts, publishedToday, safeExternalUrl } from "@/lib/campaign";
 
 describe("buildQueue", () => {
   it("creates one task per product×group, spaced by the interval", () => {
@@ -102,5 +102,30 @@ describe("random interval and rotation", () => {
   it("counts only today's published logs", () => {
     const now = new Date(2026, 11, 1, 15);
     expect(publishedToday([{ created_at: new Date(2026, 11, 1, 9).toISOString(), status: "publicado" }, { created_at: new Date(2026, 10, 30).toISOString(), status: "publicado" }, { created_at: new Date(2026, 11, 1, 10).toISOString(), status: "falha" }], now)).toBe(1);
+  });
+});
+
+describe("safeExternalUrl and parseDestinationLine", () => {
+  it("normalizes http(s) and bare domain URLs while rejecting invalid/unsafe links", () => {
+    expect(safeExternalUrl("https://www.facebook.com/groups/123")).toBe("https://www.facebook.com/groups/123");
+    expect(safeExternalUrl("facebook.com/minhapagina")).toBe("https://facebook.com/minhapagina");
+    expect(safeExternalUrl("")).toBeNull();
+    expect(safeExternalUrl("#")).toBeNull();
+    expect(safeExternalUrl("javascript:alert(1)")).toBeNull();
+  });
+
+  it("extracts readable names and valid URLs for groups, pages, and bare IDs", () => {
+    expect(parseDestinationLine("https://www.facebook.com/groups/achadinhos-br/?ref=share")).toEqual({
+      nome: "achadinhos br",
+      url: "https://www.facebook.com/groups/achadinhos-br/?ref=share",
+    });
+    expect(parseDestinationLine("https://www.facebook.com/MinhaLojaOfertas")).toEqual({
+      nome: "MinhaLojaOfertas",
+      url: "https://www.facebook.com/MinhaLojaOfertas",
+    });
+    expect(parseDestinationLine("2303376700489053")).toEqual({
+      nome: "2303376700489053",
+      url: "https://www.facebook.com/groups/2303376700489053",
+    });
   });
 });

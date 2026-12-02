@@ -38,3 +38,76 @@ export function useSignedUrls(paths: (string | null | undefined)[]) {
   });
   return (p: string | null | undefined) => (!p ? undefined : /^https?:\/\//.test(p) ? p : (q.data?.[p] ?? undefined));
 }
+
+const MIME_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+};
+
+/** Ensures a file download name carries a clean extension matching its MIME type. */
+export function safeDownloadName(name: string, mimeType?: string | null): string {
+  const base = name.trim().replace(/[\\/:*?"<>|]+/g, "-") || "arte-allposts";
+  if (/\.[a-z0-9]{2,5}$/i.test(base)) return base;
+  const ext = (mimeType && MIME_EXT[mimeType.toLowerCase()]) || "png";
+  return `${base}.${ext}`;
+}
+
+/** Downloads a remote signed URL via Blob so cross-origin `download` attributes actually save the file. */
+export async function downloadMediaFile(url: string, filename: string, mimeType?: string | null): Promise<"downloaded" | "opened"> {
+  const downloadName = safeDownloadName(filename, mimeType);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = downloadName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    return "downloaded";
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return "opened";
+  }
+}
+
+async function blobToPng(blob: Blob): Promise<Blob> {
+  if (blob.type === "image/png") return blob;
+  const bitmapUrl = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = bitmapUrl;
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas indisponível");
+    ctx.drawImage(img, 0, 0);
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((out) => (out ? resolve(out) : reject(new Error("Falha ao converter imagem"))), "image/png"),
+    );
+  } finally {
+    URL.revokeObjectURL(bitmapUrl);
+  }
+}
+
+/** Copies an image from a signed/http URL to the system clipboard as PNG so it can be pasted directly on Facebook. */
+export async function copyImageToClipboard(url: string): Promise<void> {
+  if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+    throw new Error("Seu navegador não permite copiar imagens diretamente. Use o botão Baixar.");
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Não foi possível carregar a imagem para copiar.");
+  const rawBlob = await res.blob();
+  const pngBlob = await blobToPng(rawBlob);
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob })]);
+}

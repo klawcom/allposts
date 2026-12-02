@@ -152,7 +152,7 @@ function CampaignDetail() {
           </select>
           <Button variant="outline" onClick={() => setEditOpen(true)}><Pencil />Editar</Button>
           <Button variant="outline" onClick={() => reuse.mutate()} disabled={reuse.isPending}><Copy />Usar novamente</Button>
-          {tasks.length > 0 && <Button asChild><Link to="/publications" search={{ campaign: campaignId }}><Send />Publicar</Link></Button>}
+          {tasks.length > 0 && <Button asChild><Link to="/publications" search={{ campaign: campaignId }}><Send />Abrir fila de postagem</Link></Button>}
         </>} />
       <Tabs defaultValue="matrix">
         <TabsList className="flex h-auto flex-wrap">
