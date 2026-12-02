@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader, EmptyState, Loading, ErrorBox, ConfirmAction } from "@/components/common/page";
 import { Field, selectClass } from "@/components/common/form-fields";
 import { AssistTextarea } from "@/components/common/text-assist";
-import { useFbProfiles, useGroups, useNiches, toNumber, toText, errMsg } from "@/lib/data";
+import { useFbProfiles, useGroups, useMetaPages, useNiches, toNumber, toText, errMsg } from "@/lib/data";
 import { GROUP_STATUS, label } from "@/lib/constants";
 import { parseCsv } from "@/lib/csv";
 import { GroupDiscoveryDialog } from "@/components/group-discovery-dialog";
@@ -39,6 +39,7 @@ function GroupsPage() {
   const { data: groups, isLoading, error } = useGroups();
   const { data: niches = [] } = useNiches();
   const { data: profiles = [] } = useFbProfiles();
+  const meta = useMetaPages();
   const qc = useQueryClient();
   const categorizeFn = useServerFn(categorizeGroupNiches);
   const [q, setQ] = useState(""); const [niche, setNiche] = useState(""); const [profile, setProfile] = useState(""); const [status, setStatus] = useState("");
@@ -52,6 +53,51 @@ function GroupsPage() {
     (!profile || g.facebook_profile_id === profile) && (!status || g.status === status)), [groups, q, niche, profile, status]);
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ["groups"] }); setSelected([]); };
+  const syncPages = useMutation({
+    mutationFn: async () => {
+      const pages = meta.data?.pages ?? [];
+      if (!pages.length) throw new Error("Nenhuma Página conectada via Meta Graph API.");
+      let added = 0;
+      let updated = 0;
+      for (const p of pages) {
+        const match = (groups ?? []).find(
+          (g) => (g.url && (g.url.includes(p.id) || g.url.toLowerCase() === p.link.toLowerCase())) || g.name.trim().toLowerCase() === p.name.trim().toLowerCase(),
+        );
+        if (match) {
+          const { error } = await supabase
+            .from("groups")
+            .update({
+              url: p.link,
+              category: "Página do Facebook",
+              rules_verified: true,
+              commercial_allowed: true,
+              notes: match.notes || `Página oficial conectada via Meta Graph API (ID: ${p.id})`,
+            })
+            .eq("id", match.id);
+          if (error) throw error;
+          updated++;
+        } else {
+          const { error } = await supabase.from("groups").insert({
+            name: p.name,
+            url: p.link,
+            category: "Página do Facebook",
+            rules_verified: true,
+            commercial_allowed: true,
+            status: "ativo",
+            notes: `Página oficial conectada via Meta Graph API (ID: ${p.id})`,
+          });
+          if (error) throw error;
+          added++;
+        }
+      }
+      return { added, updated };
+    },
+    onSuccess: ({ added, updated }) => {
+      toast.success(`Páginas sincronizadas (${added} nova(s), ${updated} atualizada(s))`);
+      refresh();
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
   const bulk = useMutation({
     mutationFn: async (action: "ativo" | "inativo" | "delete") => {
       const { error } = action === "delete" ? await supabase.from("groups").delete().in("id", selected) : await supabase.from("groups").update({ status: action }).in("id", selected);
@@ -110,8 +156,17 @@ function GroupsPage() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Meus grupos" description="Cadastrar um grupo não significa ter autorização para divulgar nele. Registre a verificação das regras."
-        actions={<><Button variant="outline" onClick={() => setDiscoverOpen(true)}><Search />Encontrar grupos</Button><Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar grupos</Button><Button onClick={() => setEditing("new")}><Plus />Novo grupo</Button></>} />
+      <PageHeader title="Meus grupos e páginas" description="Cadastrar um grupo não significa ter autorização para divulgar nele. Registre a verificação das regras."
+        actions={<>
+          {meta.data?.pages && meta.data.pages.length > 0 && (
+            <Button variant="secondary" disabled={syncPages.isPending} onClick={() => syncPages.mutate()}>
+              {syncPages.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Sincronizar Páginas ({meta.data.pages.length})
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setDiscoverOpen(true)}><Search />Encontrar grupos</Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)}><Upload />Importar grupos</Button>
+          <Button onClick={() => setEditing("new")}><Plus />Novo destino</Button>
+        </>} />
       <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px_140px]">
         <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Pesquisar grupos" placeholder="Pesquisar por nome..." className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select aria-label="Filtrar por nicho" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}><option value="">Todos os nichos</option>{niches.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
@@ -144,7 +199,13 @@ function GroupsPage() {
               {filtered.map((g) => (
                 <TableRow key={g.id}>
                   <TableCell><Checkbox aria-label={`Selecionar ${g.name}`} checked={selected.includes(g.id)} onCheckedChange={(v) => setSelected(v ? [...selected, g.id] : selected.filter((s) => s !== g.id))} /></TableCell>
-                  <TableCell className="max-w-56"><p className="truncate font-medium">{g.name}</p>{g.member_count != null && <p className="text-xs text-muted-foreground">{g.member_count.toLocaleString("pt-BR")} membros</p>}</TableCell>
+                  <TableCell className="max-w-56">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate font-medium">{g.name}</p>
+                      {g.category === "Página do Facebook" && <Badge variant="secondary" className="text-[10px]">Página</Badge>}
+                    </div>
+                    {g.member_count != null && <p className="text-xs text-muted-foreground">{g.member_count.toLocaleString("pt-BR")} membros</p>}
+                  </TableCell>
                   <TableCell className="hidden md:table-cell">{g.niches?.name ?? "—"}</TableCell>
                   <TableCell className="hidden lg:table-cell">{g.facebook_profiles?.name ?? "—"}</TableCell>
                   <TableCell className="hidden md:table-cell">

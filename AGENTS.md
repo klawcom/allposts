@@ -42,7 +42,7 @@ use the editor.
 - Every screen must work at 390px with no horizontal scroll (min-w-0 on grid children). Why: user operates 100% from phone.
 - Every private table has user_id default auth.uid() with owner-only RLS; niches with user_id NULL are shared defaults. Why: per-user isolation.
 - Dark-only theme defined in :root of src/styles.css (no .dark toggle). Why: brand is dark navy + electric blue from the logo.
-- Never automate Facebook posting; publishing is assisted with human confirmation. Why: user spec and Meta policies.
+- Never automate Facebook Group posting or use browser bots/session capture; Groups remain assisted with human confirmation. Facebook Pages may publish or natively schedule only via official Meta Graph API (src/lib/meta-pages.server.ts) with server-side Secrets guarded by META_OWNER_EMAIL/META_OWNER_USER_ID. Why: user spec and Meta policies.
 
 - Leaf routes own page-specific head metadata; use src/lib/page-head.ts for private pages and keep root defaults sitewide only. Why: prevents duplicate titles and social previews.
 - Sitemap paths derive from required staticData.sitemap route decisions through src/lib/sitemap.ts; exclude the authenticated subtree and recovery pages. Why: public discovery must never enumerate user data.

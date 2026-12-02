@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader, Loading } from "@/components/common/page";
 import { aiHealth } from "@/lib/ai.functions";
+import { getMetaPagesStatus } from "@/lib/meta-pages.functions";
 import { TEST_REPORT } from "@/lib/test-report";
 
 export const Route = createFileRoute("/_authenticated/diagnostics")({
@@ -22,15 +23,17 @@ function Status({ ok, warn }: { ok: boolean; warn?: boolean }) {
 
 function DiagnosticsPage() {
   const health = useServerFn(aiHealth);
+  const metaHealth = useServerFn(getMetaPagesStatus);
   const { data, isLoading } = useQuery({
     queryKey: ["diagnostics"],
     queryFn: async () => {
-      const [db, storage, ai] = await Promise.all([
+      const [db, storage, ai, meta] = await Promise.all([
         supabase.from("niches").select("id", { count: "exact", head: true }),
         supabase.storage.from("media").list("", { limit: 1 }),
         health().catch(() => null),
+        metaHealth().catch(() => null),
       ]);
-      return { db: !db.error, storage: !storage.error, ai };
+      return { db: !db.error, storage: !storage.error, ai, meta };
     },
   });
   const passed = TEST_REPORT.tests.filter((t) => t.status === "aprovado").length;
@@ -45,7 +48,20 @@ function DiagnosticsPage() {
             <p className="flex items-center gap-2"><Status ok={data.storage} />Armazenamento de arquivos</p>
             <p className="flex items-center gap-2"><Status ok={!!data.ai?.aiKey} />Inteligência Artificial ({data.ai?.model ?? "indisponível"})</p>
             <p className="flex items-center gap-2"><Status ok={!!data.ai?.firecrawl} warn />Leitura de páginas de afiliados (Firecrawl: ML, AliExpress, Shopee, TikTok Shop, Temu) {!data.ai?.firecrawl && "— não conectado; a importação por link pode sofrer bloqueios ou falta de preço nas lojas"}</p>
-            <p className="flex items-center gap-2"><Status ok={false} warn />Facebook: publicação assistida (sem API oficial de grupos — por política da Meta)</p>
+            <p className="flex items-center gap-2"><Status ok={false} warn />Facebook Grupos: publicação assistida (sem API oficial de grupos — por política da Meta)</p>
+            <p className="flex items-center gap-2">
+              <Status ok={!!(data.meta?.configured && !data.meta.error && data.meta.pages.length > 0)} warn />
+              Facebook Páginas (Meta Graph API):{" "}
+              {data.meta?.configured
+                ? data.meta.error
+                  ? `erro — ${data.meta.error}`
+                  : data.meta.pages.length > 0
+                    ? `conectado (${data.meta.pages.map((p) => p.name).join(", ")})`
+                    : "token conectado, nenhuma Página encontrada"
+                : data.meta?.hasToken && !data.meta.hasOwnerGuard
+                  ? "token encontrado, mas falta definir META_OWNER_EMAIL nas Secrets"
+                  : "não conectado (configure META_PAGE_ACCESS_TOKEN e META_OWNER_EMAIL em Configurações)"}
+            </p>
           </>}
         </CardContent></Card>
       <div className="grid grid-cols-3 gap-3">

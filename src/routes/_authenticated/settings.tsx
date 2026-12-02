@@ -2,10 +2,11 @@ import { pageHead } from "@/lib/page-head";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Trash2 } from "lucide-react";
+import { Download, ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -13,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { PageHeader, Loading, ConfirmAction } from "@/components/common/page";
 import { Field } from "@/components/common/form-fields";
 import { downloadText } from "@/lib/report";
-import { errMsg } from "@/lib/data";
+import { errMsg, useMetaPages } from "@/lib/data";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   staticData: { sitemap: false },
@@ -25,6 +26,7 @@ const DATA_TABLES = ["performance_metrics", "publication_logs", "scheduled_tasks
 
 function SettingsPage() {
   const qc = useQueryClient();
+  const meta = useMetaPages();
   const { data, isLoading } = useQuery({
     queryKey: ["settings"],
     queryFn: async () => {
@@ -95,8 +97,52 @@ function SettingsPage() {
           <p className="text-muted-foreground">O uso de IA consome créditos do workspace.</p>
         </CardContent></Card>
       <Card><CardHeader><CardTitle className="text-base">Integrações</CardTitle></CardHeader>
-        <CardContent className="space-y-1 text-sm text-muted-foreground">
-          <p>• Facebook: publicação assistida (você publica manualmente). A Meta não oferece publicação oficial em grupos por apps de terceiros.</p>
+        <CardContent className="space-y-4 text-sm text-muted-foreground">
+          <div className="space-y-2 rounded-lg border p-3 text-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-medium">Facebook Páginas (Meta Graph API oficial)</span>
+                {meta.data?.configured && !meta.data.error && meta.data.pages.length > 0 ? (
+                  <Badge>Conectado ({meta.data.pages.length})</Badge>
+                ) : (
+                  <Badge variant="outline">Não conectado</Badge>
+                )}
+              </div>
+              <Button size="sm" variant="outline" onClick={() => meta.refetch()} disabled={meta.isFetching}>
+                <RefreshCw className={meta.isFetching ? "animate-spin" : ""} />Testar conexão
+              </Button>
+            </div>
+            {meta.data?.error && <p className="text-xs text-destructive">{meta.data.error}</p>}
+            {meta.data?.hasToken && !meta.data.hasOwnerGuard && (
+              <p className="text-xs text-destructive">
+                Token encontrado, mas por segurança falta adicionar a Secret <code className="rounded bg-muted px-1">META_OWNER_EMAIL</code> com <code className="rounded bg-muted px-1">{data.user.email}</code>.
+              </p>
+            )}
+            {meta.data?.pages && meta.data.pages.length > 0 ? (
+              <ul className="space-y-1 text-xs text-muted-foreground">
+                {meta.data.pages.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground">{p.name}</span>
+                    <span>(ID: {p.id})</span>
+                    <a href={p.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+                      <ExternalLink className="h-3 w-3" />Abrir Página
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">Como conectar sua Página do Facebook para publicação oficial</summary>
+                <ol className="mt-2 list-decimal space-y-1 pl-4">
+                  <li>No Meta for Developers, crie um app e gere um <strong>Page Access Token</strong> com as permissões <code className="rounded bg-muted px-1">pages_manage_posts</code>, <code className="rounded bg-muted px-1">pages_read_engagement</code> e <code className="rounded bg-muted px-1">pages_show_list</code> para a Página que você administra.</li>
+                  <li>Nas <strong>Secrets</strong> do Lovable Cloud, adicione <code className="rounded bg-muted px-1">META_PAGE_ACCESS_TOKEN</code> com o token gerado.</li>
+                  <li>Adicione também a Secret <code className="rounded bg-muted px-1">META_OWNER_EMAIL</code> com <code className="rounded bg-muted px-1">{data.user.email}</code> (para apenas a sua conta poder usar esse token). Opcionalmente adicione <code className="rounded bg-muted px-1">META_PAGE_ID</code> ou <code className="rounded bg-muted px-1">META_PAGES_JSON</code> para várias Páginas.</li>
+                  <li>Clique em <strong>Testar conexão</strong> acima e depois sincronize em <strong>Meus grupos</strong>.</li>
+                </ol>
+              </details>
+            )}
+          </div>
+          <p>• Facebook Grupos: publicação assistida (você copia e publica manualmente). A Meta não oferece publicação oficial em grupos por apps de terceiros.</p>
           <p>• Afiliados (Mercado Livre, AliExpress, Shopee, TikTok Shop e Temu): importação de produtos por link com leitura de página e IA (com revisão manual quando a loja bloqueia preço ou foto). Relatórios oficiais de afiliados ainda não têm integração autorizada.</p>
         </CardContent></Card>
       <Card><CardHeader><CardTitle className="text-base">Seus dados</CardTitle></CardHeader>

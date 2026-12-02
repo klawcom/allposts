@@ -5,8 +5,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   groupUrl: null as string | null,
   groupName: "Minha página",
+  groupCategory: null as string | null,
+  metaPages: [] as { id: string; name: string; link: string }[],
+  publishCalls: [] as unknown[],
   taskUpdates: [] as unknown[],
   logInserts: [] as unknown[],
+}));
+
+vi.mock("@tanstack/react-start", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-start")>();
+  return {
+    ...actual,
+    useServerFn: (fn: unknown) => {
+      if (fn && (fn as { __name?: string }).__name === "getMetaPagesStatus") {
+        return async () => ({
+          hasToken: state.metaPages.length > 0,
+          hasOwnerGuard: true,
+          authorized: state.metaPages.length > 0,
+          configured: state.metaPages.length > 0,
+          pages: state.metaPages,
+          error: null,
+          userEmail: "owner@test.com",
+        });
+      }
+      if (fn && (fn as { __name?: string }).__name === "publishTaskToMetaPage") {
+        return async (args: unknown) => {
+          state.publishCalls.push(args);
+          return { postId: "999_1", postUrl: "https://www.facebook.com/999_1", pageName: "Minha página", scheduled: false };
+        };
+      }
+      return vi.fn();
+    },
+  };
+});
+
+vi.mock("@/lib/meta-pages.functions", () => ({
+  getMetaPagesStatus: { __name: "getMetaPagesStatus" },
+  publishTaskToMetaPage: { __name: "publishTaskToMetaPage" },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
@@ -82,6 +117,7 @@ vi.mock("@/integrations/supabase/client", () => {
                   id: "grp-1",
                   name: state.groupName,
                   url: state.groupUrl,
+                  category: state.groupCategory,
                   commercial_allowed: false,
                 },
               },
@@ -119,6 +155,9 @@ describe("PublicationsPage", () => {
   beforeEach(() => {
     state.groupUrl = null;
     state.groupName = "Minha página";
+    state.groupCategory = null;
+    state.metaPages = [];
+    state.publishCalls = [];
     state.taskUpdates = [];
     state.logInserts = [];
     vi.stubGlobal("navigator", {
@@ -163,6 +202,25 @@ describe("PublicationsPage", () => {
     await waitFor(() => {
       expect(state.taskUpdates).toContainEqual({ status: "publicado" });
       expect(state.logInserts).toHaveLength(1);
+    });
+  });
+
+  it("allows direct publishing to a connected Meta Page via official Graph API", async () => {
+    state.groupUrl = null;
+    state.groupName = "Minha página";
+    state.groupCategory = "Página do Facebook";
+    state.metaPages = [{ id: "page-123", name: "Minha página", link: "https://www.facebook.com/page-123" }];
+
+    renderPublications();
+    const publishBtn = await screen.findByRole("button", { name: /Publicar agora na Página/i });
+    await waitFor(() => expect(publishBtn).toBeEnabled());
+    fireEvent.click(publishBtn);
+
+    await waitFor(() => {
+      expect(state.publishCalls).toHaveLength(1);
+      expect(state.publishCalls[0]).toEqual({
+        data: expect.objectContaining({ taskId: "task-1", pageId: "page-123", mode: "now" }),
+      });
     });
   });
 });

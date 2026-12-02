@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
+import { getMetaPagesStatus } from "./meta-pages.functions";
 
 export const useNiches = () =>
   useQuery({
@@ -66,6 +68,15 @@ export const useMedia = () =>
       return data;
     },
   });
+
+export const useMetaPages = () => {
+  const fn = useServerFn(getMetaPagesStatus);
+  return useQuery({
+    queryKey: ["meta-pages"],
+    queryFn: () => fn(),
+    staleTime: 5 * 60 * 1000,
+  });
+};
 
 export const toNumber = (v: FormDataEntryValue | null) => {
   const s = String(v ?? "").replace(",", ".").trim();

@@ -45,12 +45,14 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Grupos: busca ampliada em múltiplas consultas e categorização de nichos com IA editável (testes automáticos)", status: "aprovado" },
     { name: "Produtos: busca direta de itens em alta nos marketplaces (ativos nacionais, mais vendidos, mais relevantes, virais, curtidos e ofertas) (testes automáticos)", status: "aprovado" },
     { name: "Publicação assistida: bloqueio seguro sem URL, normalização de links de grupos/páginas, download via Blob, copiar e abrir destino em 1 clique e confirmação manual (testes automáticos)", status: "aprovado" },
+    { name: "Facebook Páginas (Meta Graph API): autorização por META_OWNER_EMAIL, validação de janela de agendamento, upload de fotos/vídeo e publicação direta na fila (testes automáticos)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
+    "Conectar META_PAGE_ACCESS_TOKEN e META_OWNER_EMAIL nas Secrets do Lovable Cloud e validar uma postagem real em Página do Facebook no app publicado.",
     "Conferência visual no navegador publicado para o novo fluxo guiado da fila de publicações, download/cópia de imagem e filtro por loja.",
     "Testar no app publicado links reais de Shopee, TikTok Shop e Temu quando disponíveis.",
-    "Não há API oficial da Meta para publicar em grupos; a publicação é assistida (confirmação humana) por decisão de segurança. Publicação automática oficial em Páginas do Facebook exige integrar a Meta Graph API futuramente.",
+    "Não há API oficial da Meta para publicar em grupos; grupos continuam em publicação assistida (confirmação humana) por decisão de segurança.",
     "Relatórios oficiais das plataformas de afiliados exigem integração autorizada futura.",
   ],
 };

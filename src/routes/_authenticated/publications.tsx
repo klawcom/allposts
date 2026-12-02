@@ -2,8 +2,9 @@ import { pageHead } from "@/lib/page-head";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Info, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Info, Loader2, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,9 +15,11 @@ import { PageHeader, Loading, ErrorBox, EmptyState } from "@/components/common/p
 import { selectClass } from "@/components/common/form-fields";
 import { AssistTextarea } from "@/components/common/text-assist";
 import { TaskMediaDialog } from "@/components/media-picker";
-import { useCampaigns, useMedia, errMsg } from "@/lib/data";
+import { useCampaigns, useMedia, useMetaPages, errMsg } from "@/lib/data";
 import { TASK_STATUS, label } from "@/lib/constants";
 import { defaultPostText, publishedToday, resolveTaskMedia, safeExternalUrl } from "@/lib/campaign";
+import { isFacebookGroupUrl, matchConnectedMetaPage, validateMetaScheduleTime } from "@/lib/meta-pages";
+import { publishTaskToMetaPage } from "@/lib/meta-pages.functions";
 import { formatDateTime } from "@/lib/format";
 import { copyImageToClipboard, downloadMediaFile, useSignedUrls } from "@/lib/storage";
 
@@ -32,6 +35,8 @@ function PublicationsPage() {
   const navigate = Route.useNavigate();
   const { data: campaigns = [] } = useCampaigns();
   const { data: allMedia = [] } = useMedia();
+  const meta = useMetaPages();
+  const publishPageFn = useServerFn(publishTaskToMetaPage);
   const campaignId = search.campaign ?? "";
   const qc = useQueryClient();
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -40,6 +45,7 @@ function PublicationsPage() {
   const [mediaDialogOpen, setMediaDialogOpen] = useState(false);
   const [editingCopy, setEditingCopy] = useState(false);
   const [draftText, setDraftText] = useState("");
+  const [selectedPageId, setSelectedPageId] = useState("");
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["tasks", campaignId],
@@ -69,7 +75,21 @@ function PublicationsPage() {
   const queue = useMemo(() => [...pending.filter((t) => !skipped.includes(t.id)), ...pending.filter((t) => skipped.includes(t.id))], [pending, skipped]);
   const current = tasks.find((t) => t.id === currentId && t.status === "pendente") ?? queue[0];
   const baseText = current ? (current.posts?.body ?? (current.products ? defaultPostText(current.products) : "")) : "";
-  useEffect(() => { setUrl(""); setNotes(""); setEditingCopy(false); setDraftText(baseText); }, [current?.id, baseText]);
+  const metaPages = useMemo(() => meta.data?.pages ?? [], [meta.data?.pages]);
+  const matchedPage = useMemo(() => matchConnectedMetaPage(current?.groups, metaPages), [current?.groups, metaPages]);
+  const isGroupDest = isFacebookGroupUrl(current?.groups?.url);
+  const looksLikePageDest = Boolean(
+    !isGroupDest &&
+      current?.groups &&
+      (matchedPage || current.groups.category === "Página do Facebook" || /p[áa]gina/i.test(current.groups.name)),
+  );
+  useEffect(() => {
+    setUrl("");
+    setNotes("");
+    setEditingCopy(false);
+    setDraftText(baseText);
+    setSelectedPageId(matchedPage?.id ?? (looksLikePageDest && metaPages.length === 1 ? metaPages[0]!.id : ""));
+  }, [current?.id, baseText, matchedPage?.id, looksLikePageDest, metaPages]);
   const done = tasks.length - pending.length;
   const text = editingCopy ? draftText : baseText;
   const media = useMemo(
@@ -148,6 +168,28 @@ function PublicationsPage() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const publishToPage = useMutation({
+    mutationFn: async (mode: "now" | "schedule") => {
+      if (!current) throw new Error("Nenhuma tarefa selecionada.");
+      if (!selectedPageId) throw new Error("Escolha a Página conectada para publicar.");
+      return await publishPageFn({
+        data: { taskId: current.id, pageId: selectedPageId, message: text, mode },
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(
+        res.scheduled
+          ? `Postagem agendada no Facebook para a Página "${res.pageName}"!`
+          : `Publicado na Página "${res.pageName}" via API oficial da Meta!`,
+      );
+      setCurrentId(null);
+      for (const k of ["tasks", "dashboard", "history", "campaign-detail", "campaigns"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const scheduleCheck = validateMetaScheduleTime(current?.scheduled_for);
+
   const copy = async () => {
     await navigator.clipboard.writeText(text);
     toast.success("Texto copiado");
@@ -182,7 +224,7 @@ function PublicationsPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Publicação assistida" description="O ALL POSTS não posta sozinho no Facebook (por restrição da Meta). Copie o texto/imagem, publique lá e confirme abaixo." />
+      <PageHeader title="Publicação assistida e Páginas" description="Grupos do Facebook usam publicação assistida (restrição da Meta). Páginas conectadas via Meta Graph API podem publicar ou agendar direto daqui." />
       <div className="mb-4 max-w-md">
         <select aria-label="Selecionar campanha" className={selectClass} value={campaignId} onChange={(e) => { setSkipped([]); setCurrentId(null); navigate({ search: e.target.value ? { campaign: e.target.value } : {} }); }}>
           <option value="">Selecione uma campanha...</option>
@@ -283,10 +325,57 @@ function PublicationsPage() {
                       ) : null}
                     </div>
 
-                    {!groupHref && (
+                    {!groupHref && !matchedPage && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs">
                         <span className="flex items-center gap-2"><AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />Este destino (“{current.groups?.name ?? "Grupo"}”) está sem link do Facebook cadastrado. Adicione a URL em Meus grupos para abrir direto.</span>
                         <Button size="sm" variant="outline" asChild><Link to="/groups">Editar em Meus grupos</Link></Button>
+                      </div>
+                    )}
+
+                    {!isGroupDest && metaPages.length > 0 && (
+                      <div className="space-y-2.5 rounded-lg border border-primary/40 bg-primary/10 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-medium">Publicação oficial em Página do Facebook (Meta Graph API)</p>
+                          <Badge variant="secondary" className="text-[10px]">API oficial</Badge>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                          <select
+                            aria-label="Página do Facebook conectada"
+                            className={selectClass}
+                            value={selectedPageId}
+                            onChange={(e) => setSelectedPageId(e.target.value)}
+                          >
+                            <option value="">Selecione a Página conectada...</option>
+                            {metaPages.map((p) => (
+                              <option key={p.id} value={p.id}>{p.name}</option>
+                            ))}
+                          </select>
+                          <Button
+                            type="button"
+                            disabled={!selectedPageId || publishToPage.isPending}
+                            onClick={() => publishToPage.mutate("now")}
+                          >
+                            {publishToPage.isPending ? <Loader2 className="animate-spin" /> : <Send />}Publicar agora na Página
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={!selectedPageId || !scheduleCheck.ok || publishToPage.isPending}
+                            onClick={() => publishToPage.mutate("schedule")}
+                          >
+                            <Clock />Agendar no Facebook
+                          </Button>
+                        </div>
+                        {!scheduleCheck.ok && (
+                          <p className="text-[11px] text-muted-foreground">{scheduleCheck.reason}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {!isGroupDest && metaPages.length === 0 && looksLikePageDest && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs">
+                        <span>Quer publicar automaticamente nesta Página via API oficial da Meta? Conecte o Page Access Token em Configurações.</span>
+                        <Button size="sm" variant="outline" asChild><Link to="/settings">Conectar Página</Link></Button>
                       </div>
                     )}
 
