@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   groupUrl: null as string | null,
   groupName: "Minha página",
   groupCategory: null as string | null,
+  customTasks: null as unknown[] | null,
   metaPages: [] as { id: string; name: string; link: string }[],
   publishCalls: [] as unknown[],
   taskUpdates: [] as unknown[],
@@ -91,7 +92,7 @@ vi.mock("@/integrations/supabase/client", () => {
         if (table === "publication_logs") return resolve({ data: [], error: null });
         if (table === "scheduled_tasks") {
           return resolve({
-            data: [
+            data: state.customTasks ?? [
               {
                 id: "task-1",
                 campaign_id: "camp-1",
@@ -156,6 +157,7 @@ describe("PublicationsPage", () => {
     state.groupUrl = null;
     state.groupName = "Minha página";
     state.groupCategory = null;
+    state.customTasks = null;
     state.metaPages = [];
     state.publishCalls = [];
     state.taskUpdates = [];
@@ -222,5 +224,114 @@ describe("PublicationsPage", () => {
         data: expect.objectContaining({ taskId: "task-1", pageId: "page-123", mode: "now" }),
       });
     });
+  });
+
+  it("offers quick +15 min scheduling when an overdue task cannot be scheduled directly", async () => {
+    state.groupUrl = null;
+    state.groupName = "Minha página";
+    state.groupCategory = "Página do Facebook";
+    state.metaPages = [{ id: "page-123", name: "Minha página", link: "https://www.facebook.com/page-123" }];
+
+    renderPublications();
+    const quickBtn = await screen.findByRole("button", { name: /Agendar \(\+15 min\)/i });
+    await waitFor(() => expect(quickBtn).toBeEnabled());
+    fireEvent.click(quickBtn);
+
+    await waitFor(() => {
+      expect(state.publishCalls).toHaveLength(1);
+      const call = state.publishCalls[0] as { data: { taskId: string; pageId: string; mode: string; scheduledForIso: string } };
+      expect(call.data.taskId).toBe("task-1");
+      expect(call.data.pageId).toBe("page-123");
+      expect(call.data.mode).toBe("schedule");
+      expect(Date.parse(call.data.scheduledForIso)).toBeGreaterThan(Date.now() + 10 * 60_000);
+    });
+  });
+
+  it("schedules all pending Page tasks in one click while keeping Facebook Groups assisted-only", async () => {
+    state.metaPages = [{ id: "page-123", name: "Minha página", link: "https://www.facebook.com/page-123" }];
+    const baseProd = {
+      id: "prod-1",
+      name: "Mini Aspirador",
+      promo_price: 25.47,
+      original_price: 59.99,
+      discount_percent: 57.5,
+      affiliate_url: "https://meli.la/2CMYp7r",
+      product_url: null,
+      image_url: null,
+    };
+    state.customTasks = [
+      {
+        id: "task-done",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        group_id: "grp-page",
+        post_id: null,
+        position: 0,
+        status: "publicado",
+        scheduled_for: "2026-12-01T10:00:00.000Z",
+        selected_media_ids: null,
+        posts: null,
+        products: baseProd,
+        groups: { id: "grp-page", name: "Minha página", url: null, category: null, commercial_allowed: false },
+      },
+      {
+        id: "task-page-1",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        group_id: "grp-page",
+        post_id: null,
+        position: 1,
+        status: "pendente",
+        scheduled_for: "2026-12-01T10:30:00.000Z",
+        selected_media_ids: null,
+        posts: null,
+        products: baseProd,
+        groups: { id: "grp-page", name: "Minha página", url: null, category: null, commercial_allowed: false },
+      },
+      {
+        id: "task-page-2",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        group_id: "grp-page",
+        post_id: null,
+        position: 2,
+        status: "pendente",
+        scheduled_for: null,
+        selected_media_ids: null,
+        posts: null,
+        products: baseProd,
+        groups: { id: "grp-page", name: "Minha página", url: null, category: null, commercial_allowed: false },
+      },
+      {
+        id: "task-group",
+        campaign_id: "camp-1",
+        product_id: "prod-1",
+        group_id: "grp-fb",
+        post_id: null,
+        position: 3,
+        status: "pendente",
+        scheduled_for: null,
+        selected_media_ids: null,
+        posts: null,
+        products: baseProd,
+        groups: { id: "grp-fb", name: "Grupo de Ofertas", url: "https://www.facebook.com/groups/777", category: null, commercial_allowed: true },
+      },
+    ];
+
+    renderPublications();
+    const batchBtn = await screen.findByRole("button", { name: /Agendar toda a fila na Página \(2\)/i });
+    fireEvent.click(batchBtn);
+
+    await waitFor(() => {
+      expect(state.publishCalls).toHaveLength(2);
+    });
+    const first = (state.publishCalls[0] as { data: { taskId: string; mode: string; scheduledForIso: string } }).data;
+    const second = (state.publishCalls[1] as { data: { taskId: string; mode: string; scheduledForIso: string } }).data;
+    expect(first.taskId).toBe("task-page-1");
+    expect(second.taskId).toBe("task-page-2");
+    expect(first.mode).toBe("schedule");
+    expect(second.mode).toBe("schedule");
+    expect(Date.parse(first.scheduledForIso)).toBeGreaterThan(Date.now() + 10 * 60_000);
+    expect(Date.parse(second.scheduledForIso)).toBeGreaterThan(Date.parse(first.scheduledForIso));
   });
 });

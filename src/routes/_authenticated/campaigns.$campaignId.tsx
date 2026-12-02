@@ -51,6 +51,7 @@ function CampaignDetail() {
   const qc = useQueryClient();
   const [editOpen, setEditOpen] = useState(false);
   const [minI, setMinI] = useState("10"); const [maxI, setMaxI] = useState("20");
+  const [startDelayed, setStartDelayed] = useState(false);
   const [campaignMediaIds, setCampaignMediaIds] = useState<string[]>([]);
   const [taskMediaTarget, setTaskMediaTarget] = useState<{ id: string; label: string; product_id: string | null; selected_media_ids: string[] | null } | null>(null);
   const refresh = () => { for (const k of ["campaign-detail", "campaigns", "dashboard", "tasks"]) qc.invalidateQueries({ queryKey: [k] }); };
@@ -89,7 +90,10 @@ function CampaignDetail() {
       const groups = data.campaign.campaign_groups.map((x) => x.group_id);
       if (!products.length || !groups.length) throw new Error("Selecione ao menos um produto e um grupo");
       const min = Math.max(0, Number(minI) || 0), max = Math.max(min, Number(maxI) || min);
-      const items = buildQueue(products, groups, data.campaign.planned_at ? new Date(data.campaign.planned_at) : new Date(), { min, max }, data.tasks);
+      const startDate = data.campaign.planned_at
+        ? new Date(data.campaign.planned_at)
+        : new Date(Date.now() + (startDelayed ? 15 * 60_000 : 0));
+      const items = buildQueue(products, groups, startDate, { min, max }, data.tasks);
       if (!items.length) throw new Error("Todas as combinações já estão na fila (duplicidade evitada)");
       const already: Record<string, number> = {};
       for (const t of data.tasks) if (t.product_id) already[t.product_id] = (already[t.product_id] ?? 0) + 1;
@@ -203,14 +207,27 @@ function CampaignDetail() {
             <Card className="border-destructive/40"><CardHeader className="pb-2"><CardTitle className="flex items-center gap-2 text-base"><AlertTriangle className="h-4 w-4 text-destructive" />Alertas antes de publicar</CardTitle></CardHeader>
               <CardContent><ul className="list-disc space-y-1 pl-5 text-sm">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></CardContent></Card>
           )}
-          <Card><CardContent className="grid gap-3 p-4 sm:flex sm:items-end">
-            <div className="flex-1 text-sm">
-              <p className="font-medium">Gerar fila de publicação assistida</p>
-              <p className="text-muted-foreground">Cria uma tarefa para cada produto em cada grupo, com horários espaçados por intervalos variados e textos em rodízio. Combinações já existentes são ignoradas.</p>
+          <Card><CardContent className="space-y-3 p-4">
+            <div className="grid gap-3 sm:flex sm:items-end">
+              <div className="flex-1 text-sm">
+                <p className="font-medium">Gerar fila de publicação assistida</p>
+                <p className="text-muted-foreground">Cria uma tarefa para cada produto em cada grupo, com horários espaçados por intervalos variados e textos em rodízio. Combinações já existentes são ignoradas.</p>
+              </div>
+              <label className="text-sm">Intervalo mín. (min)<Input aria-label="Intervalo mínimo em minutos" className="mt-1 w-24" inputMode="numeric" value={minI} onChange={(e) => setMinI(e.target.value)} /></label>
+              <label className="text-sm">Intervalo máx. (min)<Input aria-label="Intervalo máximo em minutos" className="mt-1 w-24" inputMode="numeric" value={maxI} onChange={(e) => setMaxI(e.target.value)} /></label>
+              <Button onClick={() => genQueue.mutate()} disabled={genQueue.isPending}><ListPlus />Gerar fila</Button>
             </div>
-            <label className="text-sm">Intervalo mín. (min)<Input aria-label="Intervalo mínimo em minutos" className="mt-1 w-24" inputMode="numeric" value={minI} onChange={(e) => setMinI(e.target.value)} /></label>
-            <label className="text-sm">Intervalo máx. (min)<Input aria-label="Intervalo máximo em minutos" className="mt-1 w-24" inputMode="numeric" value={maxI} onChange={(e) => setMaxI(e.target.value)} /></label>
-            <Button onClick={() => genQueue.mutate()} disabled={genQueue.isPending}><ListPlus />Gerar fila</Button>
+            {!campaign.planned_at && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={startDelayed}
+                  onChange={(e) => setStartDelayed(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                Iniciar o 1º item daqui a 15 min (deixa a fila inteira pronta para agendamento automático em Página no Facebook)
+              </label>
+            )}
           </CardContent></Card>
           {tasks.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma tarefa na fila ainda.</p> : (
             <div className="divide-y rounded-xl border">

@@ -25,6 +25,8 @@
 - [x] Melhorar motor de busca de grupos públicos, adicionar categorização de nichos com IA editável na importação/descoberta e busca direta de produtos em alta nos marketplaces
 - [x] Integração oficial via Meta Graph API para publicar e agendar em Páginas do Facebook (mantendo Grupos em publicação assistida)
 - [x] Testar no app publicado (com Firecrawl ativo) a importação de links do AliExpress
-- [ ] Conectar Secrets da Meta (`META_PAGE_ACCESS_TOKEN` e `META_OWNER_EMAIL`) no Lovable Cloud e validar postagem real na Página
+- [x] Conectar Secrets da Meta (`META_PAGE_ACCESS_TOKEN` e `META_OWNER_EMAIL`) no Lovable Cloud e validar postagens reais na Página
+- [x] Agendamento automático em lote (1 clique) para Páginas do Facebook via Meta Graph API com reprogramação de horários vencidos (+15 min)
+- [ ] Conferir no app publicado o agendamento em lote na Página e publicar o app Meta para alcance público (quando desejar)
 - [ ] Testar links reais de Shopee, TikTok Shop e Temu no app publicado
 - [ ] Publicar o app em uma URL própria

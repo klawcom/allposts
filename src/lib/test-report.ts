@@ -1,7 +1,7 @@
 // Updated by the developer after each test run (automated unit tests + browser end-to-end checks).
 export type TestStatus = "aprovado" | "reprovado" | "não executado";
 export const TEST_REPORT: { date: string; tests: { name: string; status: TestStatus }[]; pending: string[] } = {
-  date: "01/12/2026",
+  date: "02/12/2026",
   tests: [
     { name: "SEO: 64 testes automáticos passando, incluindo sitemap público e exclusão de páginas privadas", status: "aprovado" },
     { name: "SEO: títulos e descrições únicos, acesso à conta e sitemap HTTP 200 verificados no computador e a 390 px", status: "aprovado" },
@@ -46,10 +46,12 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Produtos: busca direta de itens em alta nos marketplaces (ativos nacionais, mais vendidos, mais relevantes, virais, curtidos e ofertas) (testes automáticos)", status: "aprovado" },
     { name: "Publicação assistida: bloqueio seguro sem URL, normalização de links de grupos/páginas, download via Blob, copiar e abrir destino em 1 clique e confirmação manual (testes automáticos)", status: "aprovado" },
     { name: "Facebook Páginas (Meta Graph API): autorização por META_OWNER_EMAIL, validação de janela de agendamento, upload de fotos/vídeo e publicação direta na fila (testes automáticos)", status: "aprovado" },
+    { name: "Facebook Páginas (produção): Secrets conectadas no Lovable Cloud e 4 publicações reais concluídas na Página Achadinhos Virais Top em allpost.dev", status: "aprovado" },
+    { name: "Facebook Páginas (agendamento em lote): plano automático (+15 min e intervalos), exclusão estrita de Grupos e agendamento 1-clique na fila (testes automáticos)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
-    "Conectar META_PAGE_ACCESS_TOKEN e META_OWNER_EMAIL nas Secrets do Lovable Cloud e validar uma postagem real em Página do Facebook no app publicado.",
+    "Conferir no app publicado o novo agendamento automático em lote (1 clique) na Página e submeter o app Meta à revisão quando quiser alcance público.",
     "Conferência visual no navegador publicado para o novo fluxo guiado da fila de publicações, download/cópia de imagem e filtro por loja.",
     "Testar no app publicado links reais de Shopee, TikTok Shop e Temu quando disponíveis.",
     "Não há API oficial da Meta para publicar em grupos; grupos continuam em publicação assistida (confirmação humana) por decisão de segurança.",

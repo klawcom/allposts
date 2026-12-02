@@ -80,6 +80,7 @@ export const publishTaskToMetaPage = createServerFn({ method: "POST" })
         pageId: z.string().min(1).max(80),
         message: z.string().min(1).max(6000).optional(),
         mode: z.enum(["now", "schedule"]),
+        scheduledForIso: z.string().min(1).max(60).optional(),
       })
       .parse(d),
   )
@@ -117,20 +118,28 @@ export const publishTaskToMetaPage = createServerFn({ method: "POST" })
     const message = data.message?.trim() || task.posts?.body || (task.products ? defaultPostText(task.products) : "");
     const productLink = task.products?.affiliate_url ?? task.products?.product_url ?? null;
 
+    const effectiveScheduledFor =
+      data.mode === "schedule" ? data.scheduledForIso?.trim() || task.scheduled_for : null;
+
     const result = await publishToMetaGraphPage({
       page,
       message,
       link: productLink,
       media: mediaBlobs,
-      scheduledForIso: data.mode === "schedule" ? task.scheduled_for : null,
+      scheduledForIso: effectiveScheduledFor,
     });
 
     const noteText =
-      result.scheduledUnix !== null && task.scheduled_for
-        ? `Agendado na Página "${page.name}" para ${formatDateTime(task.scheduled_for)} via API oficial da Meta`
+      result.scheduledUnix !== null && effectiveScheduledFor
+        ? `Agendado na Página "${page.name}" para ${formatDateTime(effectiveScheduledFor)} via API oficial da Meta`
         : `Publicado na Página "${page.name}" via API oficial da Meta`;
 
-    const { error: e1 } = await context.supabase.from("scheduled_tasks").update({ status: "publicado" }).eq("id", task.id);
+    const taskUpdate =
+      effectiveScheduledFor && effectiveScheduledFor !== task.scheduled_for
+        ? { status: "publicado", scheduled_for: effectiveScheduledFor }
+        : { status: "publicado" };
+
+    const { error: e1 } = await context.supabase.from("scheduled_tasks").update(taskUpdate).eq("id", task.id);
     if (e1) throw e1;
 
     const { error: e2 } = await context.supabase.from("publication_logs").insert({

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, Ban, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Info, Loader2, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, CalendarClock, CheckCircle2, Clock, Copy, Download, ExternalLink, ImageIcon, Info, Loader2, Package, Pencil, Send, SkipForward, XCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,14 @@ import { TaskMediaDialog } from "@/components/media-picker";
 import { useCampaigns, useMedia, useMetaPages, errMsg } from "@/lib/data";
 import { TASK_STATUS, label } from "@/lib/constants";
 import { defaultPostText, publishedToday, resolveTaskMedia, safeExternalUrl } from "@/lib/campaign";
-import { isFacebookGroupUrl, matchConnectedMetaPage, validateMetaScheduleTime } from "@/lib/meta-pages";
+import {
+  eligibleBatchPageTasks,
+  isFacebookGroupUrl,
+  matchConnectedMetaPage,
+  META_DEFAULT_RESCHEDULE_START_MINUTES,
+  planPageScheduleTimes,
+  validateMetaScheduleTime,
+} from "@/lib/meta-pages";
 import { publishTaskToMetaPage } from "@/lib/meta-pages.functions";
 import { formatDateTime } from "@/lib/format";
 import { copyImageToClipboard, downloadMediaFile, useSignedUrls } from "@/lib/storage";
@@ -46,6 +53,10 @@ function PublicationsPage() {
   const [editingCopy, setEditingCopy] = useState(false);
   const [draftText, setDraftText] = useState("");
   const [selectedPageId, setSelectedPageId] = useState("");
+  const [batchMinI, setBatchMinI] = useState("10");
+  const [batchMaxI, setBatchMaxI] = useState("20");
+  const [forceReschedule, setForceReschedule] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["tasks", campaignId],
@@ -169,11 +180,19 @@ function PublicationsPage() {
   });
 
   const publishToPage = useMutation({
-    mutationFn: async (mode: "now" | "schedule") => {
+    mutationFn: async (mode: "now" | "schedule" | "reschedule15") => {
       if (!current) throw new Error("Nenhuma tarefa selecionada.");
       if (!selectedPageId) throw new Error("Escolha a Página conectada para publicar.");
       return await publishPageFn({
-        data: { taskId: current.id, pageId: selectedPageId, message: text, mode },
+        data: {
+          taskId: current.id,
+          pageId: selectedPageId,
+          message: text,
+          mode: mode === "now" ? "now" : "schedule",
+          ...(mode === "reschedule15"
+            ? { scheduledForIso: new Date(Date.now() + META_DEFAULT_RESCHEDULE_START_MINUTES * 60_000).toISOString() }
+            : {}),
+        },
       });
     },
     onSuccess: (res) => {
@@ -186,6 +205,78 @@ function PublicationsPage() {
       for (const k of ["tasks", "dashboard", "history", "campaign-detail", "campaigns"]) qc.invalidateQueries({ queryKey: [k] });
     },
     onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const batchTargets = useMemo(
+    () => eligibleBatchPageTasks(pending, metaPages, selectedPageId, current?.id),
+    [pending, metaPages, selectedPageId, current?.id],
+  );
+  const overdueBatchCount = useMemo(
+    () => batchTargets.filter(({ task }) => !validateMetaScheduleTime(task.scheduled_for).ok).length,
+    [batchTargets],
+  );
+
+  const scheduleBatch = useMutation({
+    mutationFn: async () => {
+      if (batchTargets.length === 0) throw new Error("Nenhuma postagem pendente de Página disponível para agendar.");
+      const min = Math.max(1, Number(batchMinI) || 1);
+      const max = Math.max(min, Number(batchMaxI) || min);
+      const planned = planPageScheduleTimes(
+        batchTargets.map(({ task }) => ({ id: task.id, scheduled_for: task.scheduled_for })),
+        { minIntervalMinutes: min, maxIntervalMinutes: max, forceStartFromNow: forceReschedule },
+      );
+
+      let succeeded = 0;
+      let firstError: string | null = null;
+      setBatchProgress({ done: 0, total: planned.length });
+
+      try {
+        for (let idx = 0; idx < planned.length; idx++) {
+          const item = planned[idx]!;
+          const target = batchTargets[idx]!;
+          try {
+            await publishPageFn({
+              data: {
+                taskId: item.taskId,
+                pageId: target.pageId,
+                mode: "schedule",
+                scheduledForIso: item.scheduledForIso,
+                ...(target.task.id === current?.id ? { message: text } : {}),
+              },
+            });
+            succeeded++;
+          } catch (err) {
+            const msg = errMsg(err);
+            if (!firstError) firstError = msg;
+            if (/token|permiss|autorizada|META_OWNER/i.test(msg)) break;
+          } finally {
+            setBatchProgress({ done: idx + 1, total: planned.length });
+          }
+        }
+      } finally {
+        setBatchProgress(null);
+      }
+      return { succeeded, total: planned.length, firstError };
+    },
+    onSuccess: ({ succeeded, total, firstError }) => {
+      if (succeeded === total) {
+        toast.success(
+          `${succeeded} postagem(ns) agendada(s) no Facebook! Você já pode fechar o site — a Meta publicará nos horários marcados.`,
+        );
+      } else if (succeeded > 0) {
+        toast.warning(
+          `${succeeded} de ${total} postagem(ns) agendada(s). Falha nas restantes: ${firstError ?? "verifique a fila."}`,
+        );
+      } else {
+        toast.error(firstError ?? "Não foi possível agendar a fila na Página.");
+      }
+      setCurrentId(null);
+      for (const k of ["tasks", "dashboard", "history", "campaign-detail", "campaigns"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+    onError: (e) => {
+      setBatchProgress(null);
+      toast.error(errMsg(e));
+    },
   });
 
   const scheduleCheck = validateMetaScheduleTime(current?.scheduled_for);
@@ -249,6 +340,61 @@ function PublicationsPage() {
               </CardContent></Card>
               {paused && <div className="rounded-lg border border-primary/40 bg-primary/10 p-3 text-sm">Campanha pausada. Clique em Retomar para continuar a fila.</div>}
               {!paused && limitReached && <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">Você atingiu o limite diário de publicações definido em Configurações. Recomendamos continuar amanhã para proteger sua conta.</div>}
+              {!paused && batchTargets.length > 0 && (
+                <Card className="min-w-0 border-primary/40 bg-primary/5">
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 text-sm font-medium">
+                          <CalendarClock className="h-4 w-4 text-accent" />
+                          Agendamento automático na Página (1 clique)
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Envia {batchTargets.length} postagem(ns) pendente(s) para o agendador oficial do Facebook. Depois você pode fechar o site e desligar o celular.
+                        </p>
+                      </div>
+                      <Badge variant="secondary">{batchTargets.length} na fila</Badge>
+                    </div>
+                    {overdueBatchCount > 0 && !forceReschedule && (
+                      <p className="text-xs text-muted-foreground">
+                        {overdueBatchCount} item(ns) estão com horário vencido ou menor que 10 min e serão reprogramados automaticamente a partir de +{META_DEFAULT_RESCHEDULE_START_MINUTES} min.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end">
+                      <label className="min-w-0 text-xs">
+                        Intervalo mín. (min)
+                        <Input aria-label="Intervalo mínimo do lote em minutos" className="mt-1 h-9 sm:w-24" inputMode="numeric" value={batchMinI} onChange={(e) => setBatchMinI(e.target.value)} disabled={scheduleBatch.isPending} />
+                      </label>
+                      <label className="min-w-0 text-xs">
+                        Intervalo máx. (min)
+                        <Input aria-label="Intervalo máximo do lote em minutos" className="mt-1 h-9 sm:w-24" inputMode="numeric" value={batchMaxI} onChange={(e) => setBatchMaxI(e.target.value)} disabled={scheduleBatch.isPending} />
+                      </label>
+                      <Button
+                        type="button"
+                        className="col-span-2 w-full sm:w-auto"
+                        disabled={scheduleBatch.isPending || publishToPage.isPending}
+                        onClick={() => scheduleBatch.mutate()}
+                      >
+                        {scheduleBatch.isPending ? <Loader2 className="animate-spin" /> : <CalendarClock />}
+                        {batchProgress
+                          ? `Agendando ${batchProgress.done} de ${batchProgress.total}...`
+                          : `Agendar toda a fila na Página (${batchTargets.length})`}
+                      </Button>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={forceReschedule}
+                        onChange={(e) => setForceReschedule(e.target.checked)}
+                        disabled={scheduleBatch.isPending}
+                        className="h-4 w-4 accent-primary"
+                      />
+                      Reprogramar todos os horários a partir de +{META_DEFAULT_RESCHEDULE_START_MINUTES} min (usando o intervalo acima)
+                    </label>
+                    {batchProgress && <Progress value={(batchProgress.done / batchProgress.total) * 100} />}
+                  </CardContent>
+                </Card>
+              )}
               {paused ? null : !current ? (
                 <EmptyState icon={CheckCircle2} title="Todas as tarefas foram concluídas" description="Veja o histórico ao lado ou nos relatórios." />
               ) : (
@@ -352,22 +498,33 @@ function PublicationsPage() {
                           </select>
                           <Button
                             type="button"
-                            disabled={!selectedPageId || publishToPage.isPending}
+                            disabled={!selectedPageId || publishToPage.isPending || scheduleBatch.isPending}
                             onClick={() => publishToPage.mutate("now")}
                           >
                             {publishToPage.isPending ? <Loader2 className="animate-spin" /> : <Send />}Publicar agora na Página
                           </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={!selectedPageId || !scheduleCheck.ok || publishToPage.isPending}
-                            onClick={() => publishToPage.mutate("schedule")}
-                          >
-                            <Clock />Agendar no Facebook
-                          </Button>
+                          {scheduleCheck.ok ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={!selectedPageId || publishToPage.isPending || scheduleBatch.isPending}
+                              onClick={() => publishToPage.mutate("schedule")}
+                            >
+                              <Clock />Agendar no Facebook
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={!selectedPageId || publishToPage.isPending || scheduleBatch.isPending}
+                              onClick={() => publishToPage.mutate("reschedule15")}
+                            >
+                              <Clock />Agendar (+{META_DEFAULT_RESCHEDULE_START_MINUTES} min)
+                            </Button>
+                          )}
                         </div>
                         {!scheduleCheck.ok && (
-                          <p className="text-[11px] text-muted-foreground">{scheduleCheck.reason}</p>
+                          <p className="text-[11px] text-muted-foreground">{scheduleCheck.reason} Ou clique em “Agendar (+{META_DEFAULT_RESCHEDULE_START_MINUTES} min)”.</p>
                         )}
                       </div>
                     )}

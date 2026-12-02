@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  eligibleBatchPageTasks,
   formatMetaGraphError,
   isMetaOwnerAuthorized,
   matchConnectedMetaPage,
+  planPageScheduleTimes,
   validateMetaScheduleTime,
 } from "@/lib/meta-pages";
 import { publishToMetaGraphPage, resolveMetaPages } from "@/lib/meta-pages.server";
@@ -134,5 +136,84 @@ describe("publishToMetaGraphPage", () => {
     expect(body.get("attached_media[0]")).toBe(JSON.stringify({ media_fbid: "photo-1" }));
     expect(body.get("attached_media[1]")).toBe(JSON.stringify({ media_fbid: "photo-2" }));
     expect(res.scheduledUnix).toBeTypeOf("number");
+  });
+});
+
+describe("planPageScheduleTimes", () => {
+  const now = Date.parse("2026-12-02T06:45:00.000Z");
+
+  it("shifts expired or null timestamps starting at +15 min and spaces monotonically", () => {
+    const planned = planPageScheduleTimes(
+      [
+        { id: "t1", scheduled_for: "2026-12-02T06:33:00.000Z" },
+        { id: "t2", scheduled_for: null },
+        { id: "t3", scheduled_for: "2026-12-02T06:50:00.000Z" },
+      ],
+      { minIntervalMinutes: 10, maxIntervalMinutes: 20, nowMs: now, rand: () => 0.5 },
+    );
+
+    expect(planned).toEqual([
+      { taskId: "t1", scheduledForIso: "2026-12-02T07:00:00.000Z", adjusted: true },
+      { taskId: "t2", scheduledForIso: "2026-12-02T07:15:00.000Z", adjusted: true },
+      { taskId: "t3", scheduledForIso: "2026-12-02T07:30:00.000Z", adjusted: true },
+    ]);
+  });
+
+  it("keeps already-valid future timestamps unless forceStartFromNow is enabled", () => {
+    const tasks = [
+      { id: "t1", scheduled_for: "2026-12-02T08:00:00.000Z" },
+      { id: "t2", scheduled_for: "2026-12-02T08:30:00.000Z" },
+    ];
+
+    const kept = planPageScheduleTimes(tasks, {
+      minIntervalMinutes: 10,
+      maxIntervalMinutes: 10,
+      nowMs: now,
+    });
+    expect(kept.map((x) => x.adjusted)).toEqual([false, false]);
+    expect(kept.map((x) => x.scheduledForIso)).toEqual(["2026-12-02T08:00:00.000Z", "2026-12-02T08:30:00.000Z"]);
+
+    const forced = planPageScheduleTimes(tasks, {
+      minIntervalMinutes: 10,
+      maxIntervalMinutes: 10,
+      nowMs: now,
+      forceStartFromNow: true,
+    });
+    expect(forced.map((x) => x.adjusted)).toEqual([true, true]);
+    expect(forced.map((x) => x.scheduledForIso)).toEqual(["2026-12-02T07:00:00.000Z", "2026-12-02T07:10:00.000Z"]);
+  });
+
+  it("throws when batch spacing exceeds Meta 30-day limit", () => {
+    expect(() =>
+      planPageScheduleTimes(
+        [
+          { id: "t1", scheduled_for: null },
+          { id: "t2", scheduled_for: null },
+        ],
+        { minIntervalMinutes: 45_000, maxIntervalMinutes: 45_000, nowMs: now },
+      ),
+    ).toThrow(/30 dias/);
+  });
+});
+
+describe("eligibleBatchPageTasks", () => {
+  const pages = [{ id: "158131", name: "Achadinhos Virais Top", link: "https://www.facebook.com/158131" }];
+
+  it("selects only pending Page destinations and excludes Groups and completed tasks", () => {
+    const selected = eligibleBatchPageTasks(
+      [
+        { id: "done-page", status: "publicado", groups: { name: "Achadinhos Virais Top", url: null, category: null } },
+        { id: "group-url", status: "pendente", groups: { name: "Achadinhos Virais Top", url: "https://www.facebook.com/groups/999", category: null } },
+        { id: "pending-page", status: "pendente", groups: { name: "Achadinhos Virais Top", url: null, category: null } },
+        { id: "pending-cat", status: "pendente", groups: { name: "Minha Fanpage", url: null, category: "Página do Facebook" } },
+        { id: "ambiguous-group", status: "pendente", groups: { name: "Grupo Sem Link", url: null, category: "Vendas" } },
+      ],
+      pages,
+      "158131",
+      "other-task",
+    );
+
+    expect(selected.map((x) => x.task.id)).toEqual(["pending-page", "pending-cat"]);
+    expect(selected.every((x) => x.pageId === "158131")).toBe(true);
   });
 });

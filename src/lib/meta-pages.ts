@@ -5,6 +5,7 @@ export type MetaPageInfo = {
 };
 
 export const META_MIN_SCHEDULE_MINUTES = 10;
+export const META_DEFAULT_RESCHEDULE_START_MINUTES = 15;
 export const META_MAX_SCHEDULE_DAYS = 30;
 
 /** Validates whether an authenticated user is allowed to use server-configured Meta Secrets. */
@@ -81,6 +82,104 @@ export function matchConnectedMetaPage(
     return pages[0] ?? null;
   }
   return null;
+}
+
+export type PageScheduleCandidate = {
+  id: string;
+  scheduled_for: string | null;
+};
+
+export type PlannedPageScheduleItem = {
+  taskId: string;
+  scheduledForIso: string;
+  adjusted: boolean;
+};
+
+/**
+ * Plans valid Meta Graph API native schedule timestamps (>= 15 min in the future, <= 30 days)
+ * for a sequence of Page tasks. Preserves valid future slots in order unless `forceStartFromNow`
+ * is true, and shifts missing/past/too-near slots forward by randomized intervals.
+ */
+export function planPageScheduleTimes(
+  tasks: PageScheduleCandidate[],
+  options: {
+    minIntervalMinutes?: number;
+    maxIntervalMinutes?: number;
+    nowMs?: number;
+    forceStartFromNow?: boolean;
+    startLeadMinutes?: number;
+    rand?: () => number;
+  } = {},
+): PlannedPageScheduleItem[] {
+  const nowMs = options.nowMs ?? Date.now();
+  const leadMin = Math.max(
+    META_MIN_SCHEDULE_MINUTES + 2,
+    Math.floor(options.startLeadMinutes ?? META_DEFAULT_RESCHEDULE_START_MINUTES),
+  );
+  const minStep = Math.max(1, Math.floor(options.minIntervalMinutes ?? 10));
+  const maxStep = Math.max(minStep, Math.floor(options.maxIntervalMinutes ?? Math.max(minStep, 20)));
+  const rand = options.rand ?? Math.random;
+  const maxAllowedMs = nowMs + META_MAX_SCHEDULE_DAYS * 24 * 60 * 60_000 - 60_000;
+
+  let nextMinMs = nowMs + leadMin * 60_000;
+  return tasks.map((task) => {
+    const existingMs = task.scheduled_for ? Date.parse(task.scheduled_for) : Number.NaN;
+    const canKeepExisting =
+      !options.forceStartFromNow &&
+      Number.isFinite(existingMs) &&
+      existingMs >= nextMinMs &&
+      existingMs <= maxAllowedMs;
+
+    const targetMs = canKeepExisting ? existingMs : nextMinMs;
+    if (targetMs > maxAllowedMs) {
+      throw new Error(
+        "A fila ultrapassa o limite máximo da Meta de 30 dias para agendamento. Reduza o intervalo ou divida a fila.",
+      );
+    }
+    const scheduledForIso = new Date(targetMs).toISOString();
+    const stepMin = Math.round(minStep + (maxStep - minStep) * rand());
+    nextMinMs = targetMs + Math.max(1, stepMin) * 60_000;
+    return { taskId: task.id, scheduledForIso, adjusted: !canKeepExisting };
+  });
+}
+
+/**
+ * Selects pending tasks whose destination targets a connected Meta Page.
+ * Facebook Group URLs are strictly excluded so Groups always remain human-assisted.
+ */
+export function eligibleBatchPageTasks<
+  T extends {
+    id: string;
+    status: string;
+    groups?: { name?: string | null; url?: string | null; category?: string | null } | null;
+  },
+>(
+  tasks: T[],
+  pages: MetaPageInfo[],
+  selectedPageId?: string,
+  currentTaskId?: string | null,
+): { task: T; pageId: string }[] {
+  if (pages.length === 0) return [];
+  const validPageIds = new Set(pages.map((p) => p.id));
+  const fallbackId = selectedPageId && validPageIds.has(selectedPageId) ? selectedPageId : undefined;
+  const out: { task: T; pageId: string }[] = [];
+
+  for (const task of tasks) {
+    if (task.status !== "pendente") continue;
+    if (isFacebookGroupUrl(task.groups?.url)) continue;
+
+    const matched = matchConnectedMetaPage(task.groups, pages);
+    if (matched) {
+      const chosenId = task.id === currentTaskId && fallbackId ? fallbackId : matched.id;
+      out.push({ task, pageId: chosenId });
+      continue;
+    }
+
+    if (fallbackId && (task.groups?.category === "Página do Facebook" || task.id === currentTaskId)) {
+      out.push({ task, pageId: fallbackId });
+    }
+  }
+  return out;
 }
 
 /** Formats a Meta Graph API post ID into a clickable Facebook URL. */
