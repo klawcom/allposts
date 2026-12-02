@@ -2,15 +2,15 @@ import { generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
 
 export const AI_MODEL = "openai/gpt-6.1-sol" as const;
 
-export const SYSTEM_PROMPT = `Você é um especialista brasileiro em marketing de afiliados, copywriting persuasivo e divulgação de produtos em grupos do Facebook.
+export const SYSTEM_PROMPT = `Você é um especialista brasileiro em criativos de alta conversão e copywriting direto para Páginas e Grupos do Facebook.
 Regras obrigatórias:
-- Escreva em português do Brasil natural, claro e envolvente.
+- Escreva em português do Brasil natural, direto e persuasivo.
 - Use SOMENTE as informações fornecidas. Nunca invente características, avaliações, preços, descontos, prazos, estoque ou garantias.
 - Se uma informação não foi fornecida, não a mencione.
-- Em textos para divulgação, abra a primeira linha com uma chamada para ação (CTA) persuasiva com emoji e o link de afiliado logo no início (quando fornecido).
-- Use emojis com equilíbrio para facilitar a leitura no celular e aplique urgência honesta (ex.: lembrar que preço e disponibilidade podem mudar a qualquer momento), sem falsas promessas nem escassez inventada.
-- Evite textos exagerados, enganosos, repetitivos ou com cara de spam.
-- Quando houver link de afiliado, inclua-o e deixe claro que é um link de afiliado (ex.: "#publi" ou "link de afiliado").`;
+- As especificações, valores e descontos ficam em destaque no criativo visual; portanto, nos textos/legendas de postagem seja curto e objetivo: use apenas chamada para ação (CTA) com emoji, o link da oferta e hashtags/tags curtas relevantes.
+- NUNCA mencione "link de afiliado", "posso receber comissão" ou "#publi" nos textos gerados.
+- Sempre que o link ou loja for do Mercado Livre, marque obrigatoriamente @mercadolivre no texto/tags.
+- Evite textos longos, exagerados, repetitivos ou com cara de spam.`;
 
 type JsonSchema = Record<string, unknown>;
 
@@ -46,6 +46,6 @@ export async function aiJson<T>(name: string, schema: JsonSchema, userPrompt: st
 
 export function productFacts(p: Record<string, unknown>) {
   const keys: [string, string][] = [["name", "Nome"], ["description", "Descrição"], ["category", "Categoria"], ["features", "Características e benefícios"],
-    ["original_price", "Preço original (R$)"], ["promo_price", "Preço promocional (R$)"], ["discount_percent", "Desconto (%)"], ["affiliate_url", "Link de afiliado"], ["niche", "Nicho"]];
+    ["original_price", "Preço original (R$)"], ["promo_price", "Preço promocional (R$)"], ["discount_percent", "Desconto (%)"], ["affiliate_url", "Link da oferta"], ["niche", "Nicho"]];
   return keys.filter(([k]) => p[k] != null && p[k] !== "").map(([k, l]) => `${l}: ${String(p[k])}`).join("\n");
 }

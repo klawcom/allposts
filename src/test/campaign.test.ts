@@ -27,42 +27,47 @@ describe("recentlyPostedGroups", () => {
 });
 
 describe("defaultPostText", () => {
-  it("uses only stored data, puts CTA and affiliate link on the first line, and keeps honest urgency", () => {
-    const t = defaultPostText({ name: "Fone X", promo_price: 80, original_price: 100, discount_percent: 20, affiliate_url: "https://a.co", product_url: null });
+  it("builds concise CTA + link + tags without disclosing affiliate link or commission", () => {
+    const t = defaultPostText({ name: "Fone X", promo_price: 80, original_price: 100, discount_percent: 20, affiliate_url: "https://meli.la/12345", product_url: null });
     const firstLine = t.split("\n")[0];
-    expect(firstLine).toContain("https://a.co");
-    expect(t).toContain("Fone X");
-    expect(t).toContain("(-20%)");
-    expect(t).toContain("alteração de preço e disponibilidade");
-    expect(t).toContain("comissão");
+    expect(firstLine).toContain("https://meli.la/12345");
+    expect(t).toContain("@mercadolivre");
+    expect(t).toContain("#ofertas");
+    expect(t.toLowerCase()).not.toContain("comissão");
+    expect(t.toLowerCase()).not.toContain("afiliado");
+    expect(t.toLowerCase()).not.toContain("#publi");
   });
 
-  it("adapts store urgency label for AliExpress and Shopee", () => {
+  it("includes marketplace tag for AliExpress without @mercadolivre", () => {
     const ali = defaultPostText({ name: "SSD 2TB", promo_price: 299, original_price: null, discount_percent: null, affiliate_url: "https://s.click.aliexpress.com/e/_c3cXFWMd", product_url: null });
-    expect(ali).toContain("no AliExpress");
-    const shopee = defaultPostText({ name: "Fone", promo_price: 59, original_price: null, discount_percent: null, affiliate_url: "https://s.shopee.com.br/abc", product_url: null });
-    expect(shopee).toContain("na Shopee");
+    expect(ali).toContain("#aliexpress");
+    expect(ali).not.toContain("@mercadolivre");
   });
 
   it("handles products without links safely", () => {
     const t = defaultPostText({ name: "Mouse Y", promo_price: null, original_price: 90, discount_percent: null, affiliate_url: null, product_url: null });
-    expect(t.split("\n")[0]).toContain("Oferta especial");
-    expect(t).toContain("Mouse Y");
+    expect(t.split("\n")[0]).toContain("Oferta imperdível");
+    expect(t).toContain("#ofertas");
   });
 });
 
 describe("formatVariationPost", () => {
-  it("keeps hook_line first and ensures fallback link appears on line 1 when missing", () => {
+  it("keeps hook_line + link, strips affiliate disclaimer, and automatically tags @mercadolivre", () => {
     const text = formatVariationPost(
-      { hook_line: "⚡ Oferta imperdível!", title: "Fone Bluetooth", body: "Som limpo.", benefits: ["Leve"], cta: "Clique e confira #publi" },
+      { hook_line: "⚡ Oferta imperdível!", title: "", body: "", benefits: [], cta: "Compre agora! Link de afiliado: posso receber comissão #publi" },
       "https://meli.la/abc",
     );
     expect(text.split("\n")[0]).toBe("⚡ Oferta imperdível! 👉 https://meli.la/abc");
+    expect(text).toContain("@mercadolivre");
+    expect(text.toLowerCase()).not.toContain("comissão");
+    expect(text.toLowerCase()).not.toContain("link de afiliado");
+    expect(text.toLowerCase()).not.toContain("#publi");
   });
 
   it("supports legacy variations without hook_line", () => {
     const text = formatVariationPost({ title: "Título", body: "Corpo", benefits: ["Benefício"], cta: "CTA" });
     expect(text.split("\n")[0]).toBe("Título");
+    expect(text).toContain("#ofertas");
   });
 });
 

@@ -27,7 +27,11 @@ export const Route = createFileRoute("/_authenticated/ai")({
   component: AiPage,
 });
 
-const variationText = (v: Variation, link?: string | null) => formatVariationPost(v, link);
+const variationText = (
+  v: Variation,
+  link?: string | null,
+  product?: { affiliate_url?: string | null; product_url?: string | null; notes?: string | null },
+) => formatVariationPost(v, link, product);
 
 function SaveAsPost({ text, productId }: { text: string; productId?: string | undefined }) {
   const { data: campaigns = [] } = useCampaigns();
@@ -55,21 +59,21 @@ function SaveAsPost({ text, productId }: { text: string; productId?: string | un
 function AiPage() {
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Inteligência Artificial" description="A IA usa somente os dados cadastrados. Nunca inventa características, preços ou avaliações." />
-      <Tabs defaultValue="gen">
+      <PageHeader title="Inteligência Artificial" description="Foco em criativos 16:9 hiper-realistas em 4K com CTA, valores e destaques na arte + legendas curtas com link e tags (@mercadolivre quando aplicável)." />
+      <Tabs defaultValue="creative">
         <TabsList className="flex h-auto flex-wrap">
-          <TabsTrigger value="gen"><Sparkles className="mr-1 h-4 w-4" />Gerador</TabsTrigger>
+          <TabsTrigger value="creative"><ImagePlus className="mr-1 h-4 w-4" />Criativo 16:9 4K</TabsTrigger>
+          <TabsTrigger value="gen"><Sparkles className="mr-1 h-4 w-4" />Legendas curtas</TabsTrigger>
           <TabsTrigger value="improve"><Wand2 className="mr-1 h-4 w-4" />Melhorar texto</TabsTrigger>
           <TabsTrigger value="analyze"><Lightbulb className="mr-1 h-4 w-4" />Análise</TabsTrigger>
           <TabsTrigger value="assistant"><Megaphone className="mr-1 h-4 w-4" />Assistente</TabsTrigger>
-          <TabsTrigger value="creative"><ImagePlus className="mr-1 h-4 w-4" />Criativo</TabsTrigger>
           <TabsTrigger value="history"><History className="mr-1 h-4 w-4" />Histórico</TabsTrigger>
         </TabsList>
+        <TabsContent value="creative" className="mt-4"><CreativeStudio /></TabsContent>
         <TabsContent value="gen" className="mt-4"><Generator /></TabsContent>
         <TabsContent value="improve" className="mt-4"><Improver /></TabsContent>
         <TabsContent value="analyze" className="mt-4"><Analyzer /></TabsContent>
         <TabsContent value="assistant" className="mt-4"><Assistant /></TabsContent>
-        <TabsContent value="creative" className="mt-4"><CreativeStudio /></TabsContent>
         <TabsContent value="history" className="mt-4"><HistoryList /></TabsContent>
       </Tabs>
     </div>
@@ -80,23 +84,24 @@ function Generator() {
   const { data: products = [] } = useProducts();
   const { data: niches = [] } = useNiches();
   const fn = useServerFn(generatePosts);
-  const [productId, setProductId] = useState(""); const [niche, setNiche] = useState(""); const [count, setCount] = useState<3 | 5 | 10>(3); const [tone, setTone] = useState("");
+  const [productId, setProductId] = useState(""); const [niche, setNiche] = useState(""); const [count, setCount] = useState<1 | 3 | 5>(1); const [tone, setTone] = useState("urgente, mas honesto");
   const gen = useMutation({ mutationFn: () => fn({ data: { productId, count, ...(niche ? { niche } : {}), ...(tone ? { tone } : {}) } }), onError: (e) => toast.error(errMsg(e)) });
   return (
     <div className="space-y-4">
       <Card><CardContent className="grid gap-3 p-4 sm:grid-cols-4">
         <Field label="Produto" htmlFor="ai-prod" className="sm:col-span-2"><select id="ai-prod" className={selectClass} value={productId} onChange={(e) => setProductId(e.target.value)}><option value="">Selecione...</option>{products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
         <Field label="Nicho do grupo" htmlFor="ai-niche"><select id="ai-niche" className={selectClass} value={niche} onChange={(e) => setNiche(e.target.value)}><option value="">Geral</option>{niches.map((n) => <option key={n.id} value={n.name}>{n.name}</option>)}</select></Field>
-        <Field label="Versões" htmlFor="ai-count"><select id="ai-count" className={selectClass} value={count} onChange={(e) => setCount(Number(e.target.value) as 3 | 5 | 10)}><option value={3}>3</option><option value={5}>5</option><option value={10}>10</option></select></Field>
+        <Field label="Versões" htmlFor="ai-count"><select id="ai-count" className={selectClass} value={count} onChange={(e) => setCount(Number(e.target.value) as 1 | 3 | 5)}><option value={1}>1 (enxuto)</option><option value={3}>3</option><option value={5}>5</option></select></Field>
         <Field label="Tom (opcional)" htmlFor="ai-tone" className="sm:col-span-3"><select id="ai-tone" className={selectClass} value={tone} onChange={(e) => setTone(e.target.value)}><option value="">Padrão</option><option>descontraído</option><option>urgente, mas honesto</option><option>informativo</option><option>premium</option></select></Field>
-        <div className="flex items-end"><Button className="w-full" disabled={!productId || gen.isPending} onClick={() => gen.mutate()}>{gen.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Gerar</Button></div>
+        <div className="flex items-end"><Button className="w-full" disabled={!productId || gen.isPending} onClick={() => gen.mutate()}>{gen.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}Gerar legenda</Button></div>
       </CardContent></Card>
+      <p className="text-xs text-muted-foreground">As informações completas ficam no criativo 16:9 4K. Aqui a IA gera apenas chamada para ação, link e tags (incluindo @mercadolivre para Mercado Livre).</p>
       {!products.length && <p className="text-sm text-muted-foreground">Cadastre um produto para gerar publicações.</p>}
-      {gen.isPending && <Loading text="A IA está escrevendo as versões..." />}
+      {gen.isPending && <Loading text="A IA está gerando legendas curtas..." />}
       <div className="grid gap-4 md:grid-cols-2">
         {gen.data?.variations.map((v, i) => (
-          <Card key={i}><CardHeader className="pb-2"><CardTitle className="text-base">Versão {i + 1}: {v.title}</CardTitle></CardHeader>
-            <CardContent className="space-y-3"><pre className="whitespace-pre-wrap font-sans text-sm">{variationText(v, gen.data?.link)}</pre><SaveAsPost text={variationText(v, gen.data?.link)} productId={productId} /></CardContent></Card>
+          <Card key={i}><CardHeader className="pb-2"><CardTitle className="text-base">{v.title ? `Versão ${i + 1}: ${v.title}` : `Legenda ${i + 1}`}</CardTitle></CardHeader>
+            <CardContent className="space-y-3"><pre className="whitespace-pre-wrap font-sans text-sm">{variationText(v, gen.data?.link, gen.data?.product)}</pre><SaveAsPost text={variationText(v, gen.data?.link, gen.data?.product)} productId={productId} /></CardContent></Card>
         ))}
       </div>
     </div>

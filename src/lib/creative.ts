@@ -1,5 +1,7 @@
-export const CREATIVE_WIDTH = 1200;
-export const CREATIVE_HEIGHT = 630;
+export const CREATIVE_WIDTH = 3840;
+export const CREATIVE_HEIGHT = 2160;
+export const CREATIVE_SIZE_PARAM = "3840x2160";
+export const CREATIVE_FALLBACK_SIZE_PARAM = "1920x1088";
 
 export type CreativeTheme = {
   id: string;
@@ -120,14 +122,73 @@ export function resolveCreativeTheme(niche?: string | null, themeId?: string | n
   return CREATIVE_THEMES.find((t) => t.keywords.some((kw) => normalized.includes(kw))) ?? fallback;
 }
 
-/** Builds the image generation prompt incorporating the chosen niche theme and strict product preservation rules. */
-export function buildCreativeImagePrompt({ headline, audience, theme }: { headline: string; audience: string; theme: CreativeTheme }) {
-  return `Crie uma arte publicitária profissional para uma postagem orgânica no feed do Facebook, em português do Brasil, usando a foto fornecida como referência obrigatória.
-Preserve fielmente o produto, sua embalagem, cores, rótulos e proporções. Não adicione outros produtos, pessoas, avaliações, selos, logotipos ou promessas.
-Composição horizontal limpa e premium para feed do Facebook (tema "${theme.label}"), com ${theme.promptDirection}, boa área de respiro, produto em destaque e legibilidade no celular.
-Distribua título e produto lado a lado quando isso melhorar a leitura. Mantenha todos os elementos importantes afastados das bordas superior e inferior.
-Inclua somente este título na arte, com ortografia exata: "${headline}".
-Não inclua links, preços ou textos adicionais na imagem. Público: ${audience}.`;
+/** Formats real stored prices and discount into a short, high-contrast badge string for the creative. */
+export function formatCreativePriceBadge(product: {
+  original_price?: number | null;
+  promo_price?: number | null;
+  discount_percent?: number | null;
+}): string | null {
+  const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const promo = product.promo_price;
+  const orig = product.original_price;
+  const disc =
+    product.discount_percent != null && product.discount_percent > 0
+      ? ` (-${Math.round(product.discount_percent)}% OFF)`
+      : "";
+
+  if (promo != null && orig != null && orig > promo) {
+    return `DE ${brl(orig)} POR ${brl(promo)}${disc}`;
+  }
+  const active = promo ?? orig;
+  if (active != null && active > 0) {
+    return `POR ${brl(active)}${disc}`;
+  }
+  return null;
+}
+
+export type CreativeImagePromptInput = {
+  headline: string;
+  cta: string;
+  priceText?: string | null;
+  highlights?: string[];
+  sceneDirection?: string | null;
+  audience: string;
+  theme: CreativeTheme;
+  isMercadoLivre?: boolean;
+};
+
+/** Builds a 16:9 4K hyper-realistic ad creative prompt with large bold typography, CTA, real prices/discount and concise highlights. */
+export function buildCreativeImagePrompt({
+  headline,
+  cta,
+  priceText,
+  highlights = [],
+  sceneDirection,
+  audience,
+  theme,
+  isMercadoLivre = false,
+}: CreativeImagePromptInput) {
+  const cleanHighlights = highlights.map((h) => h.trim()).filter(Boolean).slice(0, 4);
+  const priceLine = priceText
+    ? `3. SELO GRANDE DE PREÇO E DESCONTO (em destaque imediato com letras garrafais, sem alterar valores): "${priceText}".`
+    : "3. NÃO invente nem exiba preços ou descontos numéricos na arte.";
+  const highlightsBlock = cleanHighlights.length
+    ? `4. POUCAS INFORMAÇÕES PERSUASIVAS EM TÓPICOS CURTOS COM ÍCONES MODERNOS E LETRAS GRANDES:\n${cleanHighlights.map((h) => `- ${h}`).join("\n")}`
+    : "4. NÃO adicione listas extensas nem blocos de texto extra.";
+  const storeNote = isMercadoLivre
+    ? `5. Se favorecer o equilíbrio visual, adicione apenas um selo discreto e legível "Oferta Mercado Livre" sem distorcer o produto.`
+    : "";
+
+  return `Crie uma arte publicitária horizontal no formato 16:9 widescreen, fotografia hiper-realista em qualidade 4K, com iluminação cinematográfica de estúdio comercial e visual brasileiro de alta conversão para redes sociais, usando a foto enviada como referência obrigatória do produto.
+FIDELIDADE DO PRODUTO: Preserve fielmente o produto real, embalagem, formato, cores, rótulo e logotipo originais em grande destaque no primeiro plano.
+CENÁRIO HIPER-REALISTA (16:9 · ${theme.label}): ${sceneDirection?.trim() || theme.promptDirection}. Ambiente fotográfico realista voltado ao público "${audience}", com ${theme.promptDirection}, alto contraste, profundidade de campo natural e respiro nas bordas superior e inferior.
+TIPOGRAFIA GRANDE, ESPESSA E ALTAMENTE LEGÍVEL NO CELULAR (POUCO TEXTO):
+1. TÍTULO PRINCIPAL GIGANTE (contraste forte): "${headline}".
+2. CHAMADA PARA AÇÃO EM BOTÃO OU FAIXA VIBRANTE DE DESTAQUE: "${cta}".
+${priceLine}
+${highlightsBlock}
+${storeNote}
+REGRAS RÍGIDAS: Use apenas os textos acima em português do Brasil correto, com letras grandes e bem espaçadas. Não escreva parágrafos longos, texto pequeno, URLs/links, marcas d'água, "link de afiliado" nem dados inventados.`;
 }
 
 export function creativeCrop(width: number, height: number) {
@@ -146,10 +207,10 @@ export function creativeCrop(width: number, height: number) {
   };
 }
 
-/** Centers the generated image and exports the exact Facebook feed dimensions chosen by the user. */
-export async function prepareFacebookCreative(base64: string): Promise<Blob> {
+/** Centers the generated image and exports the exact 16:9 4K dimensions (3840 × 2160) for maximum visual impact. */
+export async function prepareFacebookCreative(base64: string, mimeType = "image/jpeg"): Promise<Blob> {
   const image = new Image();
-  image.src = `data:image/png;base64,${base64}`;
+  image.src = `data:${mimeType};base64,${base64}`;
   await image.decode();
   const crop = creativeCrop(image.naturalWidth, image.naturalHeight);
   const canvas = document.createElement("canvas");
@@ -160,6 +221,6 @@ export async function prepareFacebookCreative(base64: string): Promise<Blob> {
   context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, CREATIVE_WIDTH, CREATIVE_HEIGHT);
   return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => {
     if (blob) resolve(blob);
-    else reject(new Error("Não foi possível finalizar a imagem no formato 1200 × 630."));
-  }, "image/png"));
+    else reject(new Error("Não foi possível finalizar a imagem 16:9 em 4K (3840 × 2160)."));
+  }, "image/jpeg", 0.92));
 }

@@ -3,17 +3,37 @@ import { editImage, GatewayError } from "@lovable.dev/ai-gateway";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
-import { buildCreativeImagePrompt, resolveCreativeTheme } from "./creative";
+import { finalizeOfferCaption } from "./campaign";
+import {
+  buildCreativeImagePrompt,
+  CREATIVE_FALLBACK_SIZE_PARAM,
+  CREATIVE_SIZE_PARAM,
+  formatCreativePriceBadge,
+  resolveCreativeTheme,
+} from "./creative";
+import { detectProductMarketplace } from "./marketplace";
 
 const IMAGE_MODEL = "openai/gpt-image-2.5-sunburst" as const;
 const creativeSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["headline", "caption"],
-  properties: { headline: { type: "string" }, caption: { type: "string" } },
+  required: ["headline", "cta", "highlights", "scene_direction", "caption"],
+  properties: {
+    headline: { type: "string" },
+    cta: { type: "string" },
+    highlights: { type: "array", items: { type: "string" } },
+    scene_direction: { type: "string" },
+    caption: { type: "string" },
+  },
 };
 
-type CreativeText = { headline: string; caption: string };
+type CreativeText = {
+  headline: string;
+  cta: string;
+  highlights: string[];
+  scene_direction: string;
+  caption: string;
+};
 
 async function productImage(imagePath: string, supabase: {
   storage: { from: (bucket: string) => {
@@ -57,32 +77,82 @@ export const generateCreative = createServerFn({ method: "POST" })
     const { data: product, error } = await context.supabase.from("products").select("*, niches(name)").eq("id", data.productId).single();
     if (error || !product) throw new Error("Produto não encontrado.");
     if (!product.image_url) throw new Error("Cadastre uma imagem principal no produto antes de gerar o criativo.");
-    const facts = productFacts({ ...product, affiliate_url: product.affiliate_url ?? product.product_url, niche: product.niches?.name });
+    const link = product.affiliate_url ?? product.product_url ?? null;
+    const isMercadoLivre = detectProductMarketplace(product) === "mercado_livre";
+    const priceText = formatCreativePriceBadge(product);
+    const facts = productFacts({ ...product, affiliate_url: link, niche: product.niches?.name });
     const audience = data.niche || product.niches?.name || product.category || "público geral";
     const theme = resolveCreativeTheme(audience, data.themeId);
-    const text = await aiJson<CreativeText>("facebook_creative", creativeSchema, `Crie o texto de um anúncio para postagem orgânica no feed do Facebook.
-Público/nicho: ${audience}. Tom: ${data.tone ?? "informativo"}.
-headline: frase curta de no máximo 8 palavras para aparecer na imagem, sem preço, desconto ou logotipo.
-caption: texto completo pronto para copiar e postar, seguindo esta estrutura:
-- Primeira linha obrigatória: CTA persuasiva com emoji + o link exato de afiliado logo no início (somente se houver link nos dados).
-- Corpo: benefícios reais, preço e desconto somente se estiverem nos dados, emojis equilibrados e urgência honesta (ex.: preço e disponibilidade sujeitos a mudança sem inventar estoque, prazo ou condição falsa).
-- Fechamento: reforço da chamada para ação e a indicação #publi quando houver link de afiliado.
-Use somente os fatos abaixo, sem inventar benefícios, avaliações ou condições.
+    const text = await aiJson<CreativeText>("facebook_creative", creativeSchema, `Crie os textos de alto impacto para um criativo 16:9 hiper-realista em 4K e uma legenda bem curta para postagem no Facebook.
+Público/nicho: ${audience}. Tom: ${data.tone ?? "urgente, mas honesto"}.
+Como todas as informações essenciais (título, preço/desconto, CTA e destaques) vão aparecer em letras grandes no CRIATIVO, a legenda deve ter APENAS CTA + link + tags!
+Preencha o JSON usando SOMENTE fatos reais cadastrados (nunca invente nada):
+- headline: nome comercial curto do produto em 2 a 6 palavras fortes para letras gigantes no criativo.
+- cta: chamada para ação bem curta para o botão/selo no criativo (ex.: "COMPRE AGORA", "NÃO PERCA", "OFERTA IMPERDÍVEL").
+- highlights: exatamente 3 ou 4 destaques persuasivos curtíssimos (2 a 4 palavras cada) extraídos dos dados reais (sem frases longas), ex.: ["Mais força", "Uso sem fio"].
+- scene_direction: descrição curta de um cenário fotográfico hiper-realista em 4K coerente com o uso real do produto (pessoa usando ou ambiente de destaque, preservando o produto).
+- caption: legenda MUITO CURTA (máximo 2 linhas): apenas chamada para ação com emoji + link exato (${link ?? "sem link"}) + hashtags relevantes${isMercadoLivre ? " marcando obrigatoriamente @mercadolivre" : ""}. NÃO repita descrição nem preços na legenda e NUNCA diga "link de afiliado", "comissão" ou "#publi".
 
 ${facts}`);
     const source = await productImage(product.image_url, context.supabase);
-    const prompt = buildCreativeImagePrompt({ headline: text.headline, audience, theme });
+    const prompt = buildCreativeImagePrompt({
+      headline: text.headline,
+      cta: text.cta,
+      priceText,
+      highlights: text.highlights,
+      sceneDirection: text.scene_direction,
+      audience,
+      theme,
+      isMercadoLivre,
+    });
     let result;
     try {
-      result = await editImage({ model: IMAGE_MODEL, image: source, prompt, size: "1200x640", quality: "medium", output_format: "png" });
+      result = await editImage({
+        model: IMAGE_MODEL,
+        image: source,
+        prompt,
+        size: CREATIVE_SIZE_PARAM,
+        quality: "high",
+        output_format: "jpeg",
+        output_compression: 90,
+      });
     } catch (error) {
-      imageError(error);
+      if (error instanceof GatewayError && error.httpStatus === 400) {
+        try {
+          result = await editImage({
+            model: IMAGE_MODEL,
+            image: source,
+            prompt,
+            size: CREATIVE_FALLBACK_SIZE_PARAM,
+            quality: "high",
+            output_format: "jpeg",
+            output_compression: 90,
+          });
+        } catch (fallbackError) {
+          imageError(fallbackError);
+        }
+      } else {
+        imageError(error);
+      }
     }
     const encoded = result.data?.[0]?.b64_json;
     if (!encoded) throw new Error("A IA não retornou a imagem. Tente gerar novamente.");
+    const caption = finalizeOfferCaption(text.caption, { link, product });
     await context.supabase.from("ai_generations").insert({
-      user_id: context.userId, product_id: product.id, kind: "criativo", prompt: `${audience} · ${theme.label} · ${data.tone ?? "informativo"}`,
-      output: text, model: `${AI_MODEL} + ${IMAGE_MODEL}`,
+      user_id: context.userId,
+      product_id: product.id,
+      kind: "criativo",
+      prompt: `${audience} · ${theme.label} · 16:9 4K`,
+      output: { ...text, caption, priceText },
+      model: `${AI_MODEL} + ${IMAGE_MODEL}`,
     });
-    return { ...text, imageBase64: encoded, themeId: theme.id, themeLabel: theme.label };
+    return {
+      ...text,
+      caption,
+      priceText,
+      mimeType: "image/jpeg",
+      imageBase64: encoded,
+      themeId: theme.id,
+      themeLabel: theme.label,
+    };
   });

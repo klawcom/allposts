@@ -21,7 +21,7 @@ export function CreativeStudio({ fixedProductId }: { fixedProductId?: string }) 
   const { data: niches = [] } = useNiches();
   const [productId, setProductId] = useState(fixedProductId ?? "");
   const [niche, setNiche] = useState("");
-  const [tone, setTone] = useState("informativo");
+  const [tone, setTone] = useState("urgente, mas honesto");
   const [themeId, setThemeId] = useState("auto");
   const [captionDraft, setCaptionDraft] = useState("");
   const product = products.find((p) => p.id === productId);
@@ -39,19 +39,27 @@ export function CreativeStudio({ fixedProductId }: { fixedProductId?: string }) 
           themeId,
         },
       });
-      const blob = await prepareFacebookCreative(generated.imageBase64);
-      const file = new File([blob], "criativo-facebook-1200x630.png", { type: "image/png" });
+      const blob = await prepareFacebookCreative(generated.imageBase64, generated.mimeType);
+      const file = new File([blob], "criativo-16x9-4k.jpg", { type: "image/jpeg" });
       const path = await uploadToMedia(file, "creatives");
       const { error } = await supabase.from("media").insert({
-        name: `${product?.name ?? "Produto"} — ${generated.themeLabel}`, storage_path: path, mime_type: "image/png", size_bytes: blob.size,
-        category: "Arte promocional", product_id: productId, tags: ["ia", "facebook", "feed-1200x630", `tema:${generated.themeId}`],
+        name: `${product?.name ?? "Produto"} — ${generated.themeLabel} (4K 16:9)`,
+        storage_path: path,
+        mime_type: "image/jpeg",
+        size_bytes: blob.size,
+        category: "Arte promocional",
+        product_id: productId,
+        tags: ["ia", "facebook", "16x9-4k", `tema:${generated.themeId}`],
       });
       if (error) throw error;
       return {
         headline: generated.headline,
+        cta: generated.cta,
+        priceText: generated.priceText,
+        highlights: generated.highlights,
         caption: generated.caption,
         imageUrl: URL.createObjectURL(blob),
-        dimensions: "1200 × 630",
+        dimensions: "3840 × 2160 (16:9 4K)",
         themeLabel: generated.themeLabel,
       };
     },
@@ -99,24 +107,31 @@ export function CreativeStudio({ fixedProductId }: { fixedProductId?: string }) 
           </span>
           <span className="min-w-0 flex-1 truncate">{activeTheme.label}: {activeTheme.description}</span>
         </div>
-        <div className="flex items-end sm:col-span-2"><Button className="w-full" disabled={!productId || !product?.image_url || generate.isPending} onClick={() => generate.mutate()}>{generate.isPending ? <Loader2 className="animate-spin" /> : <ImagePlus />}{generate.data ? "Gerar nova versão" : "Gerar imagem + texto"}</Button></div>
+        <div className="flex items-end sm:col-span-2"><Button className="w-full" disabled={!productId || !product?.image_url || generate.isPending} onClick={() => generate.mutate()}>{generate.isPending ? <Loader2 className="animate-spin" /> : <ImagePlus />}{generate.data ? "Gerar nova versão 16:9 4K" : "Gerar criativo 16:9 4K + legenda"}</Button></div>
       </CardContent></Card>
       {productId && product && !product.image_url && <p className="rounded-md border p-3 text-sm text-muted-foreground">Este produto precisa de uma imagem principal. Edite o produto e adicione a foto antes de gerar o criativo.</p>}
       {!products.length && <p className="text-sm text-muted-foreground">Cadastre um produto com foto para criar um anúncio.</p>}
-      {generate.isPending && <Loading text={`A IA está escrevendo o anúncio e montando a arte (${activeTheme.label}) em 1200 × 630. Isso pode levar alguns instantes...`} />}
+      {generate.isPending && <Loading text={`A IA está montando o criativo hiper-realista 16:9 em 4K (${activeTheme.label}) com CTA, valor e destaques...`} />}
       {generate.data && !generate.isPending && (
         <div className="grid gap-4 md:grid-cols-2">
-          <Card className="overflow-hidden"><img src={generate.data.imageUrl} alt={`Criativo para ${product?.name ?? "produto"}`} className="h-auto w-full" /><CardContent className="p-3"><p className="text-xs text-muted-foreground">Feed horizontal · {generate.data.dimensions} · {generate.data.themeLabel} · salvo na Biblioteca de mídia</p></CardContent></Card>
+          <Card className="overflow-hidden"><img src={generate.data.imageUrl} alt={`Criativo para ${product?.name ?? "produto"}`} className="h-auto w-full" /><CardContent className="p-3"><p className="text-xs text-muted-foreground">16:9 Hiper-realista · {generate.data.dimensions} · {generate.data.themeLabel} · salvo na Biblioteca de mídia</p></CardContent></Card>
           <Card><CardContent className="flex h-full min-w-0 flex-col gap-3 p-4">
-            <div><p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Título na arte</p><p className="mt-1 font-semibold">{generate.data.headline}</p></div>
+            <div className="space-y-1">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Destaques no criativo</p>
+              <p className="font-semibold">{generate.data.headline} · <span className="text-accent">{generate.data.cta}</span></p>
+              {generate.data.priceText && <p className="text-xs font-medium text-emerald-400">{generate.data.priceText}</p>}
+              {generate.data.highlights.length > 0 && (
+                <p className="text-xs text-muted-foreground">{generate.data.highlights.join(" · ")}</p>
+              )}
+            </div>
             <div className="min-w-0 flex-1">
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Texto pronto para postar (editável)</p>
-              <AssistTextarea aria-label="Legenda do criativo" rows={7} value={captionDraft} onChange={(e) => setCaptionDraft(e.target.value)} onValueChange={setCaptionDraft} />
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Legenda curta (CTA + link + tags)</p>
+              <AssistTextarea aria-label="Legenda do criativo" rows={5} value={captionDraft} onChange={(e) => setCaptionDraft(e.target.value)} onValueChange={setCaptionDraft} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={async () => { await navigator.clipboard.writeText(captionDraft); toast.success("Texto copiado"); }}><Copy />Copiar texto</Button>
-              <Button size="sm" variant="outline" asChild><a href={generate.data.imageUrl} download="criativo-facebook-1200x630.png" target="_blank" rel="noreferrer"><Download />Baixar imagem</a></Button>
-              <Button size="sm" variant="secondary" disabled={saveCaption.isPending || !captionDraft.trim()} onClick={() => saveCaption.mutate(captionDraft)}><Save />Salvar texto</Button>
+              <Button size="sm" variant="outline" asChild><a href={generate.data.imageUrl} download="criativo-16x9-4k.jpg" target="_blank" rel="noreferrer"><Download />Baixar 4K</a></Button>
+              <Button size="sm" variant="secondary" disabled={saveCaption.isPending || !captionDraft.trim()} onClick={() => saveCaption.mutate(captionDraft)}><Save />Salvar legenda</Button>
             </div>
           </CardContent></Card>
         </div>

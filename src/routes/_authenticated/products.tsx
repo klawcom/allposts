@@ -182,7 +182,7 @@ function ProductsPage() {
           }}
         />
       )}
-      {creativeId && <Dialog open onOpenChange={(open) => !open && setCreativeId("")}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>Criativo para Facebook</DialogTitle></DialogHeader><CreativeStudio key={creativeId} fixedProductId={creativeId} /></DialogContent></Dialog>}
+      {creativeId && <Dialog open onOpenChange={(open) => !open && setCreativeId("")}><DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl"><DialogHeader><DialogTitle>Criativo 16:9 4K para Facebook</DialogTitle></DialogHeader><CreativeStudio key={creativeId} fixedProductId={creativeId} /></DialogContent></Dialog>}
       {editing && <ProductDialog product={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );

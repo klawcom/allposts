@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { aiJson, productFacts, AI_MODEL } from "./ai.server";
-import { getMarketplaceInfo, isSupportedAffiliateUrl, type MarketplaceId } from "./marketplace";
+import { detectProductMarketplace, getMarketplaceInfo, isSupportedAffiliateUrl, type MarketplaceId } from "./marketplace";
 import { cleanImportedDescription, scrapeProduct } from "./product-import.server";
 import { AI_IMPROVE_LABELS, type ImproveMode } from "./constants";
 
@@ -18,39 +18,41 @@ const variationSchema = {
     },
   },
 };
-export type Variation = { hook_line?: string; title: string; body: string; benefits: string[]; cta: string };
+export type Variation = { hook_line?: string; title?: string; body?: string; benefits?: string[]; cta: string };
 
 export const generatePosts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d) => z.object({ productId: z.string().uuid(), niche: z.string().max(80).optional(), count: z.union([z.literal(3), z.literal(5), z.literal(10)]), tone: z.string().max(80).optional() }).parse(d))
+  .inputValidator((d) => z.object({ productId: z.string().uuid(), niche: z.string().max(80).optional(), count: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(10)]), tone: z.string().max(80).optional() }).parse(d))
   .handler(async ({ data, context }) => {
     const { data: p, error } = await context.supabase.from("products").select("*, niches(name)").eq("id", data.productId).single();
     if (error || !p) throw new Error("Produto não encontrado");
     const link = p.affiliate_url ?? p.product_url ?? null;
+    const isMl = detectProductMarketplace(p) === "mercado_livre";
     const facts = productFacts({ ...p, affiliate_url: link, niche: p.niches?.name });
-    const prompt = `Gere ${data.count} versões DIFERENTES e persuasivas de publicação para divulgar este produto em grupos do Facebook${data.niche ? ` do nicho "${data.niche}" (adapte a linguagem ao público desse nicho)` : ""}${data.tone ? `, com tom ${data.tone}` : ""}.
-Cada versão deve conter:
-- hook_line: primeira linha curta e persuasiva com CTA, emoji e o link exato logo após a chamada (se houver link nos dados), para aparecer antes do "Ver mais".
-- title: título chamativo com emoji (sem inventar dados).
-- body: texto principal com emojis equilibrados, destacando preço/desconto somente se fornecidos e aplicando urgência honesta (ex.: preço e disponibilidade podem mudar a qualquer momento, sem inventar estoque nem prazo).
-- benefits: lista de benefícios reais extraídos exclusivamente dos dados.
-- cta: chamada para ação final reforçando o clique no link e a identificação #publi quando houver link.
-Dados do produto (use apenas estes):
+    const prompt = `Gere ${data.count} versão(ões) CURTA(S) e persuasiva(s) de legenda para acompanhar o criativo 16:9 deste produto no Facebook${data.niche ? ` (nicho "${data.niche}")` : ""}${data.tone ? `, tom ${data.tone}` : ""}.
+Como preço, desconto e detalhes do produto já estão em letras grandes no criativo, NÃO faça textão nem repita ficha técnica.
+Cada versão deve seguir esta estrutura enxuta:
+- hook_line: chamada para ação forte com emoji + o link exato da oferta logo em seguida (quando houver link), ex.: "🔥 Oferta imperdível! Compre agora 👉 <link>".
+- title: deixe string vazia "" (não repetir título no texto).
+- body: deixe string vazia "" (informações essenciais já ficam no criativo).
+- benefits: deixe array vazio [].
+- cta: tags curtas relevantes (#ofertas #achadinhos #promocao)${isMl ? " incluindo obrigatoriamente @mercadolivre" : ""}. PROIBIDO escrever "link de afiliado", "posso receber comissão" ou "#publi".
+Dados do produto (para saber o link e a loja):
 ${facts}`;
     const out = await aiJson<{ variations: Variation[] }>("post_variations", variationSchema, prompt);
-    await context.supabase.from("ai_generations").insert({ user_id: context.userId, product_id: p.id, kind: "variacoes", prompt: `${data.count} variações${data.niche ? ` · ${data.niche}` : ""}`, output: out, model: AI_MODEL });
-    return { ...out, link };
+    await context.supabase.from("ai_generations").insert({ user_id: context.userId, product_id: p.id, kind: "variacoes", prompt: `${data.count} legendas curtas${data.niche ? ` · ${data.niche}` : ""}`, output: out, model: AI_MODEL });
+    return { ...out, link, product: { affiliate_url: p.affiliate_url, product_url: p.product_url, notes: p.notes } };
   });
 
 const IMPROVE_MODES: Record<ImproveMode, string> = {
-  persuasivo: "Torne o texto mais persuasivo para divulgação no Facebook: comece já na primeira linha com CTA, emoji e o link (se houver no texto), use emojis equilibrados e urgência honesta sem inventar estoque, prazo ou promessa falsa",
-  emojis: "Adicione emojis adequados para facilitar a leitura em grupos do Facebook sem exagerar e sem alterar dados, preços ou links",
-  reescrever: "Reescreva o texto mantendo o sentido e deixando a leitura mais natural",
+  persuasivo: "Deixe a legenda curta, direta e persuasiva para acompanhar um criativo: apenas chamada para ação forte com emoji, link e tags (marque @mercadolivre se houver link do Mercado Livre), sem dizer link de afiliado nem escrever textão",
+  emojis: "Adicione emojis adequados sem exagerar, sem alterar links e sem escrever link de afiliado ou #publi",
+  reescrever: "Reescreva a legenda mantendo CTA, link e tags naturais e diretos (com @mercadolivre se for link do Mercado Livre), sem dizer link de afiliado",
   corrigir: "Corrija gramática e ortografia sem mudar o estilo",
-  objetivo: "Torne o texto mais objetivo e direto, mantendo CTA e link na primeira linha se existirem",
-  reduzir: "Reduza o tamanho pela metade mantendo CTA, link e informações principais",
-  titulos: "Crie 5 primeiras linhas chamativas com CTA e emojis para este texto (uma por linha)",
-  cta: "Crie 5 chamadas para ação persuasivas e honestas para este texto (uma por linha)",
+  objetivo: "Torne o texto bem curto e objetivo, mantendo apenas chamada para ação, link e tags (marque @mercadolivre se for Mercado Livre)",
+  reduzir: "Reduza para ficar apenas chamada para ação curta, link e tags (com @mercadolivre se for Mercado Livre)",
+  titulos: "Crie 5 chamadas para ação curtas e fortes com emojis (ex.: Compre Agora, Não Perca, Oferta Imperdível) — uma por linha",
+  cta: "Crie 5 chamadas para ação curtas, diretas e persuasivas (uma por linha)",
 };
 
 export const improveText = createServerFn({ method: "POST" })

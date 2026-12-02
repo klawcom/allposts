@@ -1,6 +1,6 @@
 # ALL POSTS — Roadmap
 
-- [ ] Publicar as correções e conferir produtos reais e criativos 1200 × 630 na URL pública a 390 px
+- [ ] Publicar as correções e conferir produtos reais e criativos 16:9 em 4K (`3840 × 2160`) na URL pública a 390 px
 
 - [x] Corrigir SEO: títulos principais, metadados por página e sitemap apenas das páginas públicas; 64 testes e verificação no computador/celular; guia de continuidade atualizado
 
@@ -27,6 +27,7 @@
 - [x] Testar no app publicado (com Firecrawl ativo) a importação de links do AliExpress
 - [x] Conectar Secrets da Meta (`META_PAGE_ACCESS_TOKEN` e `META_OWNER_EMAIL`) no Lovable Cloud e validar postagens reais na Página
 - [x] Agendamento automático em lote (1 clique) para Páginas do Facebook via Meta Graph API com reprogramação de horários vencidos (+15 min)
-- [ ] Conferir no app publicado o agendamento em lote na Página e publicar o app Meta para alcance público (quando desejar)
+- [x] Criativos 16:9 hiper-realistas em 4K (`3840 × 2160`) com CTA, valores/descontos reais e poucos destaques legíveis + legendas curtas (apenas CTA, link e tags com `@mercadolivre` e sem menção a link de afiliado)
+- [ ] Conferir no app publicado o agendamento em lote na Página, gerar criativo real 16:9 4K e publicar o app Meta para alcance público (quando desejar)
 - [ ] Testar links reais de Shopee, TikTok Shop e Temu no app publicado
 - [ ] Publicar o app em uma URL própria

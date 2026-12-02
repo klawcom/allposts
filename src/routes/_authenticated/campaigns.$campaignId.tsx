@@ -181,7 +181,7 @@ function CampaignDetail() {
         </TabsContent>
 
         <TabsContent value="texts" className="mt-4 space-y-4">
-          <p className="text-sm text-muted-foreground">Com vários textos salvos para um produto, eles são usados em rodízio entre os grupos. Sem texto, a fila usa um texto padrão com CTA e link na primeira linha. Gere textos com IA em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link> ou direto no botão IA de cada campo.</p>
+          <p className="text-sm text-muted-foreground">Sem legenda salva, a fila usa automaticamente chamada para ação + link + tags (marcando @mercadolivre quando aplicável), ideal para acompanhar os criativos 16:9 em 4K. Gere em <Link to="/ai" className="text-accent underline">Inteligência Artificial</Link> ou no botão IA abaixo.</p>
           {products.map((p) => <ProductPosts key={p.id} campaignId={campaignId} product={p} posts={posts.filter((x) => x.product_id === p.id)} onChange={refresh} />)}
         </TabsContent>
 
@@ -291,9 +291,9 @@ function ProductPosts({ campaignId, product, posts, onChange }: {
   const [editId, setEditId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const generateForProduct = async () => {
-    const res = await genFn({ data: { productId: product.id, count: 3, tone: "urgente, mas honesto" } });
+    const res = await genFn({ data: { productId: product.id, count: 1, tone: "urgente, mas honesto" } });
     const first = res.variations[0];
-    return first ? formatVariationPost(first, res.link) : null;
+    return first ? formatVariationPost(first, res.link, product) : null;
   };
   const add = useMutation({
     mutationFn: async (body: string) => { if (!body.trim()) throw new Error("Escreva o texto"); const { error } = await supabase.from("posts").insert({ campaign_id: campaignId, product_id: product.id, body: body.trim(), source: "manual" }); if (error) throw error; },

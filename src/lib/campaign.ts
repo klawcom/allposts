@@ -1,4 +1,4 @@
-import { marketplaceUrgencyLabel } from "./marketplace";
+import { buildMarketplaceTags, detectProductMarketplace, type MarketplaceProductRef } from "./marketplace";
 
 export type QueueItem = { product_id: string; group_id: string; scheduled_for: string | null; position: number };
 
@@ -28,49 +28,108 @@ export function recentlyPostedGroups(logs: { group_id: string | null; created_at
   return new Set(logs.filter((l) => l.status === "publicado" && l.group_id && new Date(l.created_at).getTime() >= limit).map((l) => l.group_id!));
 }
 
-/** Default text for a product when no saved post exists. Never invents data: only uses stored fields. */
-export function defaultPostText(p: { name: string; promo_price: number | null; original_price: number | null; discount_percent: number | null; affiliate_url: string | null; product_url: string | null; notes?: string | null }) {
-  const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-  const link = p.affiliate_url ?? p.product_url;
-  const store = marketplaceUrgencyLabel(p);
-  const lines = [
-    link ? `⚡ Garanta sua oferta agora 👉 ${link}` : "🔥 Oferta especial para você conferir 👇",
-    `🛍️ ${p.name}`,
-  ];
-  if (p.promo_price != null && p.original_price != null) lines.push(`💸 De ${brl(p.original_price)} por ${brl(p.promo_price)}${p.discount_percent != null ? ` (-${p.discount_percent}%)` : ""}`);
-  else if (p.promo_price ?? p.original_price) lines.push(`💸 Por ${brl((p.promo_price ?? p.original_price)!)}`);
-  lines.push(`⏳ Oferta sujeita a alteração de preço e disponibilidade ${store} — aproveite enquanto está ativa!`);
-  lines.push("#publi Link de afiliado: posso receber comissão por compras.");
-  return lines.join("\n");
+/** Removes affiliate-link or commission disclosure clauses from post captions. */
+export function stripAffiliateDisclosure(text: string): string {
+  return text
+    .replace(/\n?\s*(?:#publi\b\s*)?(?:link de afiliado\s*:?\s*)?posso receber comiss[ãa]o[^.\n]*\.?/gi, "")
+    .replace(/\b(?:esse|este)\s+[ée]\s+um\s+link de afiliado\b\.?/gi, "")
+    .replace(/\blink de afiliado\b/gi, "link da oferta")
+    .replace(/(^|\s)#publi\b/gi, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Ensures concise caption rules: CTA + link + tags (always tagging @mercadolivre for Mercado Livre) without affiliate phrasing. */
+export function finalizeOfferCaption(
+  rawText: string,
+  options: {
+    link?: string | null | undefined;
+    product?: MarketplaceProductRef | undefined;
+    extraTags?: string[] | undefined;
+  } = {},
+): string {
+  const link = options.link?.trim() || null;
+  let cleaned = stripAffiliateDisclosure(rawText);
+
+  if (link && !cleaned.includes(link)) {
+    cleaned = cleaned ? `⚡ Compre agora 👉 ${link}\n\n${cleaned}` : `⚡ Oferta imperdível! Compre agora 👉 ${link}`;
+  }
+
+  const probe: MarketplaceProductRef = {
+    affiliate_url: link ?? options.product?.affiliate_url,
+    product_url: options.product?.product_url,
+    notes: options.product?.notes,
+  };
+  const isMl = detectProductMarketplace(probe) === "mercado_livre";
+  const hasHash = /#\w+/.test(cleaned);
+  const hasMlMention = /@mercadolivre\b/i.test(cleaned);
+
+  if (!hasHash) {
+    const tags = buildMarketplaceTags(probe, options.extraTags);
+    return cleaned ? `${cleaned}\n\n${tags}` : tags;
+  }
+
+  if (isMl && !hasMlMention) {
+    return `${cleaned}\n@mercadolivre`;
+  }
+  return cleaned;
+}
+
+/** Short default caption (CTA + link + tags) to pair with 16:9 creatives. Never invents data or affiliate disclaimers. */
+export function defaultPostText(p: {
+  name: string;
+  promo_price: number | null;
+  original_price: number | null;
+  discount_percent: number | null;
+  affiliate_url: string | null;
+  product_url: string | null;
+  notes?: string | null | undefined;
+}) {
+  const link = p.affiliate_url?.trim() || p.product_url?.trim() || null;
+  const ctaLine = link
+    ? `⚡ Oferta imperdível! Compre agora 👉 ${link}`
+    : "🔥 Oferta imperdível! Não perca hoje 👇";
+  const tags = buildMarketplaceTags({ affiliate_url: p.affiliate_url, product_url: p.product_url, notes: p.notes });
+  return `${ctaLine}\n\n${tags}`;
 }
 
 export type PostVariationInput = {
-  hook_line?: string;
-  title: string;
-  body: string;
-  benefits: string[];
+  hook_line?: string | undefined;
+  title?: string | undefined;
+  body?: string | undefined;
+  benefits?: string[] | undefined;
   cta: string;
+  tags?: string[] | undefined;
 };
 
-/** Formats an AI variation placing CTA + affiliate link on the first line when available. */
-export function formatVariationPost(v: PostVariationInput, fallbackLink?: string | null): string {
+/** Formats an AI variation focusing on CTA + link + short tags (with @mercadolivre when Mercado Livre). */
+export function formatVariationPost(
+  v: PostVariationInput,
+  fallbackLink?: string | null,
+  product?: MarketplaceProductRef,
+): string {
   const link = fallbackLink?.trim() || null;
-  let firstLine = v.hook_line?.trim() ?? "";
+  let firstLine = stripAffiliateDisclosure(v.hook_line?.trim() ?? "");
   if (link && firstLine && !firstLine.includes(link)) {
     firstLine = `${firstLine} 👉 ${link}`;
-  } else if (link && !firstLine && !v.title.includes(link)) {
-    firstLine = `⚡ Garanta sua oferta agora 👉 ${link}`;
+  } else if (link && !firstLine && !v.title?.includes(link)) {
+    firstLine = `⚡ Oferta imperdível! Compre agora 👉 ${link}`;
   }
   const parts = [
     firstLine || null,
-    v.title.trim(),
-    "",
-    v.body.trim(),
-    v.benefits.length ? "\n" + v.benefits.map((b) => `✅ ${b}`).join("\n") : "",
-    "",
-    v.cta.trim(),
-  ].filter((x): x is string => x !== null);
-  return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    v.title?.trim() || null,
+    v.body?.trim() || null,
+    v.benefits?.length ? "\n" + v.benefits.map((b) => `✅ ${b}`).join("\n") : null,
+    v.cta?.trim() || null,
+  ].filter((x): x is string => Boolean(x));
+
+  const joined = stripAffiliateDisclosure(parts.join("\n").replace(/\n{3,}/g, "\n\n"));
+  return finalizeOfferCaption(joined, {
+    link,
+    product: product ?? { affiliate_url: link },
+    extraTags: v.tags,
+  });
 }
 
 /** Picks posts in rotation per product: the n-th task of a product gets its (n mod count)-th text. */

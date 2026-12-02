@@ -48,10 +48,11 @@ export const TEST_REPORT: { date: string; tests: { name: string; status: TestSta
     { name: "Facebook Páginas (Meta Graph API): autorização por META_OWNER_EMAIL, validação de janela de agendamento, upload de fotos/vídeo e publicação direta na fila (testes automáticos)", status: "aprovado" },
     { name: "Facebook Páginas (produção): Secrets conectadas no Lovable Cloud e 4 publicações reais concluídas na Página Achadinhos Virais Top em allpost.dev", status: "aprovado" },
     { name: "Facebook Páginas (agendamento em lote): plano automático (+15 min e intervalos), exclusão estrita de Grupos e agendamento 1-clique na fila (testes automáticos)", status: "aprovado" },
+    { name: "IA e Criativos 16:9 4K: artes hiper-realistas 3840 × 2160 com CTA, valores/descontos e poucos destaques legíveis + legendas curtas com @mercadolivre e sem link de afiliado (testes automáticos)", status: "aprovado" },
   ],
   pending: [
     "Cadastro por e-mail, recuperação de senha e login com Google, Microsoft e Apple precisam ser confirmado com uma conta real no app publicado.",
-    "Conferir no app publicado o novo agendamento automático em lote (1 clique) na Página e submeter o app Meta à revisão quando quiser alcance público.",
+    "Conferir no app publicado o agendamento em lote na Página e gerar um criativo 16:9 4K real; submeter o app Meta à revisão quando quiser alcance público.",
     "Conferência visual no navegador publicado para o novo fluxo guiado da fila de publicações, download/cópia de imagem e filtro por loja.",
     "Testar no app publicado links reais de Shopee, TikTok Shop e Temu quando disponíveis.",
     "Não há API oficial da Meta para publicar em grupos; grupos continuam em publicação assistida (confirmação humana) por decisão de segurança.",

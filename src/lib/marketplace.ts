@@ -89,12 +89,14 @@ export function detectMarketplaceFromUrl(rawUrl: string | null | undefined): Mar
   }
 }
 
+export type MarketplaceProductRef = {
+  affiliate_url?: string | null | undefined;
+  product_url?: string | null | undefined;
+  notes?: string | null | undefined;
+};
+
 /** Resolves a product's marketplace from its affiliate URL, product URL, or import notes. */
-export function detectProductMarketplace(product: {
-  affiliate_url?: string | null;
-  product_url?: string | null;
-  notes?: string | null;
-}): MarketplaceId | null {
+export function detectProductMarketplace(product: MarketplaceProductRef): MarketplaceId | null {
   const fromAffiliate = detectMarketplaceFromUrl(product.affiliate_url);
   if (fromAffiliate) return fromAffiliate;
   const fromProduct = detectMarketplaceFromUrl(product.product_url);
@@ -116,12 +118,37 @@ export function getMarketplaceInfo(id: MarketplaceId | null | undefined): Market
   return id ? MARKETPLACES[id] : null;
 }
 
-export function marketplaceUrgencyLabel(product: {
-  affiliate_url?: string | null;
-  product_url?: string | null;
-  notes?: string | null;
-}): string {
+export function marketplaceUrgencyLabel(product: MarketplaceProductRef): string {
   const id = detectProductMarketplace(product);
   return id ? MARKETPLACES[id].inLabel : "na loja";
+}
+
+/** Builds concise social tags; always marks @mercadolivre whenever a product or link is from Mercado Livre. */
+export function buildMarketplaceTags(
+  product: MarketplaceProductRef,
+  extraTags: string[] = [],
+): string {
+  const id = detectProductMarketplace(product);
+  const base: string[] = [];
+  if (id === "mercado_livre") {
+    base.push("@mercadolivre", "#mercadolivre");
+  } else if (id) {
+    base.push(`#${MARKETPLACES[id].shortTag.replace(/-/g, "")}`);
+  }
+  base.push("#ofertas", "#achadinhos", "#promocao");
+
+  const seen = new Set(base.map((t) => t.toLowerCase()));
+  for (const raw of extraTags) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const tag = trimmed.startsWith("@") || trimmed.startsWith("#") ? trimmed : `#${trimmed.replace(/\s+/g, "")}`;
+    if (tag.length < 2) continue;
+    const key = tag.toLowerCase();
+    if (!seen.has(key) && !/afiliad|publi/i.test(key)) {
+      seen.add(key);
+      base.push(tag);
+    }
+  }
+  return base.slice(0, 7).join(" ");
 }
 
